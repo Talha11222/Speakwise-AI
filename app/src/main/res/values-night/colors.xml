@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- Core Palette (Dark Mode): Deep Midnight Navy, Soft Sky Blue & Luminous Subtle Lavender -->
+    <color name="sw_primary">#9CC0FA</color>
+    <color name="sw_on_primary">#0B1936</color>
+    <color name="sw_primary_container">#1B315E</color>
+    <color name="sw_on_primary_container">#DCE8FC</color>
+
+    <color name="sw_secondary">#C9BEFA</color>
+    <color name="sw_on_secondary">#1E183D</color>
+    <color name="sw_secondary_container">#252145</color>
+    <color name="sw_on_secondary_container">#E9E4FF</color>
+
+    <!-- Surfaces & Backgrounds -->
+    <color name="sw_background">#0B1324</color>
+    <color name="sw_surface">#131F36</color>
+    <color name="sw_surface_soft_blue">#182744</color>
+    <color name="sw_surface_lavender">#1E1D3A</color>
+    <color name="sw_surface_disclaimer">#121D33</color>
+
+    <!-- Borders & Dividers -->
+    <color name="sw_border_subtle">#253655</color>
+    <color name="sw_border_input">#6B7F9E</color>
+    <color name="sw_border_lavender">#433D73</color>
+    <color name="sw_divider">#21314F</color>
+
+    <!-- Typography Hierarchy (High Readability on Dark Navy) -->
+    <color name="sw_text_primary">#F1F5FB</color>
+    <color name="sw_text_secondary">#C4D0E3</color>
+    <color name="sw_text_muted">#93A4BE</color>
+    <color name="sw_accent_lavender_text">#DDD6FE</color>
+
+    <!-- Tier Progress Segment Colors -->
+    <color name="sw_tier_track_inactive">#35325E</color>
+    <color name="sw_tier_track_active">#C4B5FD</color>
+
+    <!-- Status & Destructive Actions -->
+    <color name="sw_error">#FDA29B</color>
+    <color name="sw_on_error">#47100C</color>
+    <color name="sw_error_container">#36181B</color>
+    <color name="sw_error_border">#7A271A</color>
+    <color name="sw_on_error_container">#FEE4E2</color>
+    <color name="sw_logout_stroke">#692B2B</color>
+</resources>

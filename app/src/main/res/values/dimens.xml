@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Screen & Container Rhythm -->
+    <dimen name="screen_padding_horizontal">24dp</dimen>
+    <dimen name="screen_padding_vertical">24dp</dimen>
+    <dimen name="card_padding">22dp</dimen>
+    <dimen name="card_padding_compact">18dp</dimen>
+
+    <!-- Corner Radii -->
+    <dimen name="card_corner_radius">18dp</dimen>
+    <dimen name="card_tier_corner_radius">20dp</dimen>
+    <dimen name="input_corner_radius">12dp</dimen>
+    <dimen name="button_corner_radius">12dp</dimen>
+    <dimen name="banner_corner_radius">12dp</dimen>
+
+    <!-- Spacing Scale -->
+    <dimen name="spacing_2xs">4dp</dimen>
+    <dimen name="spacing_xs">8dp</dimen>
+    <dimen name="spacing_sm">12dp</dimen>
+    <dimen name="spacing_md">16dp</dimen>
+    <dimen name="spacing_lg">24dp</dimen>
+    <dimen name="spacing_xl">32dp</dimen>
+    <dimen name="spacing_2xl">40dp</dimen>
+
+    <!-- Accessible Touch Targets -->
+    <dimen name="button_height_primary">54dp</dimen>
+    <dimen name="button_height_secondary">50dp</dimen>
+    <dimen name="touch_target_min">48dp</dimen>
+    <dimen name="avatar_size">52dp</dimen>
+</resources>

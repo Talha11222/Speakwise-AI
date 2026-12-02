@@ -1,0 +1,4 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Dark mode inherits Base.Theme.SpeakWiseAI; night colors resolve via values-night/colors.xml -->
+    <style name="Theme.SpeakWiseAI" parent="Base.Theme.SpeakWiseAI" />
+</resources>

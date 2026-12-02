@@ -1,0 +1,95 @@
+<resources>
+    <string name="app_name">SpeakWise AI</string>
+    <string name="brand_badge_text">SPEAKWISE AI</string>
+    <string name="app_tagline">Structured English speaking practice &amp; automated feedback</string>
+
+    <!-- Authentication -->
+    <string name="login_title">Sign in to your account</string>
+    <string name="login_subtitle">Continue practicing spoken English and tracking your progress.</string>
+    <string name="label_email">Email address</string>
+    <string name="label_password">Password</string>
+    <string name="helper_password_min">Minimum 6 characters</string>
+    <string name="label_confirm_password">Confirm password</string>
+    <string name="label_full_name">Full name</string>
+    <string name="btn_login">Sign In</string>
+    <string name="btn_go_to_register">New to SpeakWise AI? Create an account</string>
+    <string name="checking_session">Restoring your session…</string>
+
+    <string name="register_title">Create your account</string>
+    <string name="register_subtitle">Start building confident, clear spoken English with personalized feedback.</string>
+    <string name="btn_register">Create Account</string>
+    <string name="btn_go_to_login">Already have an account? Sign In</string>
+    <string name="cd_navigate_back">Navigate back</string>
+
+    <!-- Profile Setup & Edit Profile -->
+    <string name="profile_setup_step_badge">PROFILE ONBOARDING</string>
+    <string name="profile_edit_badge">ACCOUNT SETTINGS</string>
+    <string name="profile_setup_title">Set up your learner profile</string>
+    <string name="profile_edit_title">Edit learner profile</string>
+    <string name="profile_setup_subtitle">Tell us how to address you and choose the starting tier that best fits your comfort in spoken English.</string>
+    <string name="profile_edit_subtitle">Update your display name, speaking focus, or active SpeakWise Learning Tier.</string>
+
+    <string name="section_personal_details">Personal Details</string>
+    <string name="label_speaking_goal">Speaking goal (optional)</string>
+    <string name="hint_speaking_goal">e.g., Speak confidently in academic presentations and job interviews</string>
+
+    <string name="section_select_tier">SpeakWise Learning Tier</string>
+    <string name="section_select_tier_helper">Tap a tier card below. Your tier sets the initial complexity of AI conversation prompts.</string>
+
+    <string name="tier_foundation_name">Foundation</string>
+    <string name="tier_foundation_band">0 – 39 pts</string>
+    <string name="tier_foundation_title">Foundation (0 – 39)</string>
+    <string name="tier_foundation_desc">Building basic intelligible phrases and everyday vocabulary.</string>
+
+    <string name="tier_developing_name">Developing</string>
+    <string name="tier_developing_band">40 – 59 pts</string>
+    <string name="tier_developing_title">Developing (40 – 59)</string>
+    <string name="tier_developing_desc">Communicating routine ideas with occasional hesitations or grammar slips.</string>
+
+    <string name="tier_competent_name">Competent</string>
+    <string name="tier_competent_band">60 – 79 pts</string>
+    <string name="tier_competent_title">Competent (60 – 79)</string>
+    <string name="tier_competent_desc">Sustained, clear speaking with generally accurate grammar and vocabulary.</string>
+
+    <string name="tier_advanced_name">Advanced</string>
+    <string name="tier_advanced_band">80 – 100 pts</string>
+    <string name="tier_advanced_title">Advanced (80 – 100)</string>
+    <string name="tier_advanced_desc">Well-organized, fluent, and lexically varied spoken English.</string>
+
+    <string name="btn_complete_setup">Save &amp; Continue</string>
+    <string name="btn_save_changes">Save Profile Changes</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_sign_out_switch">Sign out and use another account</string>
+
+    <!-- Non-Certified Assessment Disclaimer -->
+    <string name="disclaimer_title">Educational Practice Scale</string>
+    <string name="disclaimer_body">SpeakWise Learning Tiers (0–100) are internal project-defined indicators for practice only and do not represent official CEFR, IELTS, or TOEFL certification.</string>
+
+    <!-- Main Dashboard -->
+    <string name="dashboard_greeting_caption">WELCOME BACK</string>
+    <string name="dashboard_welcome_default">Learner</string>
+    <string name="dashboard_welcome_format">%1$s</string>
+    <string name="cd_refresh_profile">Refresh profile</string>
+
+    <string name="dashboard_tier_overline">SPEAKWISE LEARNING TIER</string>
+    <string name="dashboard_tier_scale_caption">Internal 0–100 Speaking Scale</string>
+    <string name="dashboard_score_band_format">%1$s pts</string>
+
+    <string name="dashboard_profile_overline">LEARNER ACCOUNT</string>
+    <string name="dashboard_label_name">Name</string>
+    <string name="dashboard_label_email">Email</string>
+
+    <string name="dashboard_goal_overline">SPEAKING FOCUS &amp; GOAL</string>
+    <string name="dashboard_goal_empty">No speaking goal added yet. Edit your profile to set a personal target for practice sessions.</string>
+
+    <string name="dashboard_upcoming_overline">SPEAKING STUDIO</string>
+    <string name="dashboard_upcoming_title">AI Speaking Practice &amp; Assessment</string>
+    <string name="dashboard_upcoming_body">Turn-based AI conversations, speech assessment across 5 dimensions, and personalized exercises will unlock in upcoming milestones.</string>
+
+    <string name="dashboard_actions_overline">ACCOUNT ACTIONS</string>
+    <string name="btn_edit_profile">Edit Profile &amp; Learning Tier</string>
+    <string name="btn_refresh_profile">Refresh Profile</string>
+    <string name="btn_logout">Log Out</string>
+    <string name="btn_retry">Retry</string>
+    <string name="profile_saved_toast">Profile saved successfully.</string>
+</resources>

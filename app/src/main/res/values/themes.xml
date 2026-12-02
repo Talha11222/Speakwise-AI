@@ -1,0 +1,32 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme (Light & Dark tokens resolve automatically via values / values-night). -->
+    <style name="Base.Theme.SpeakWiseAI" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/sw_primary</item>
+        <item name="colorOnPrimary">@color/sw_on_primary</item>
+        <item name="colorPrimaryContainer">@color/sw_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/sw_on_primary_container</item>
+
+        <item name="colorSecondary">@color/sw_secondary</item>
+        <item name="colorOnSecondary">@color/sw_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/sw_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/sw_on_secondary_container</item>
+
+        <item name="android:colorBackground">@color/sw_background</item>
+        <item name="colorSurface">@color/sw_surface</item>
+        <item name="colorOnSurface">@color/sw_text_primary</item>
+        <item name="colorSurfaceVariant">@color/sw_surface_soft_blue</item>
+        <item name="colorOnSurfaceVariant">@color/sw_text_secondary</item>
+        <item name="colorOutline">@color/sw_border_input</item>
+        <item name="colorOutlineVariant">@color/sw_border_subtle</item>
+
+        <item name="colorError">@color/sw_error</item>
+        <item name="colorOnError">@color/sw_on_error</item>
+        <item name="colorErrorContainer">@color/sw_error_container</item>
+        <item name="colorOnErrorContainer">@color/sw_on_error_container</item>
+
+        <item name="android:textColorPrimary">@color/sw_text_primary</item>
+        <item name="android:textColorSecondary">@color/sw_text_secondary</item>
+    </style>
+
+    <style name="Theme.SpeakWiseAI" parent="Base.Theme.SpeakWiseAI" />
+</resources>

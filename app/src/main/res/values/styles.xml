@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Typography Hierarchy -->
+    <style name="SpeakWise.Text.Overline" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:textColor">@color/sw_text_muted</item>
+    </style>
+
+    <style name="SpeakWise.Text.Headline" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="android:textSize">26sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/sw_text_primary</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+    </style>
+
+    <style name="SpeakWise.Text.CardTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/sw_text_primary</item>
+    </style>
+
+    <style name="SpeakWise.Text.Subtitle" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/sw_text_secondary</item>
+        <item name="android:lineSpacingExtra">4dp</item>
+    </style>
+
+    <style name="SpeakWise.Text.Body" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:textSize">15.5sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/sw_text_primary</item>
+        <item name="android:lineSpacingExtra">4dp</item>
+    </style>
+
+    <style name="SpeakWise.Text.Caption" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/sw_text_secondary</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+    </style>
+
+    <!-- Surface Cards -->
+    <style name="Widget.SpeakWise.Card" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardBackgroundColor">@color/sw_surface</item>
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+        <item name="cardElevation">1dp</item>
+        <item name="strokeColor">@color/sw_border_subtle</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="Widget.SpeakWise.Card.TierHero" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardBackgroundColor">@color/sw_surface_lavender</item>
+        <item name="cardCornerRadius">@dimen/card_tier_corner_radius</item>
+        <item name="cardElevation">1dp</item>
+        <item name="strokeColor">@color/sw_border_lavender</item>
+        <item name="strokeWidth">1.5dp</item>
+    </style>
+
+    <style name="Widget.SpeakWise.Card.TierOption" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardBackgroundColor">@color/selector_tier_card_bg</item>
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeColor">@color/selector_tier_card_stroke</item>
+        <item name="strokeWidth">1.5dp</item>
+        <item name="checkedIconTint">@color/sw_primary</item>
+    </style>
+
+    <!-- Input Fields -->
+    <style name="Widget.SpeakWise.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">@dimen/input_corner_radius</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/input_corner_radius</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/input_corner_radius</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/input_corner_radius</item>
+        <item name="boxStrokeColor">@color/selector_input_stroke</item>
+        <item name="boxStrokeWidth">1.25dp</item>
+        <item name="boxStrokeWidthFocused">2dp</item>
+        <item name="boxBackgroundColor">@color/sw_surface</item>
+        <item name="hintTextColor">@color/sw_primary</item>
+        <item name="android:textColorHint">@color/sw_text_secondary</item>
+        <item name="endIconTint">@color/sw_text_secondary</item>
+    </style>
+
+    <!-- Buttons -->
+    <style name="Widget.SpeakWise.Button.Primary" parent="Widget.Material3.Button">
+        <item name="android:minHeight">@dimen/button_height_primary</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">@dimen/button_corner_radius</item>
+        <item name="backgroundTint">@color/sw_primary</item>
+        <item name="android:textColor">@color/sw_on_primary</item>
+        <item name="android:textSize">15.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+
+    <style name="Widget.SpeakWise.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">@dimen/button_height_secondary</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">@dimen/button_corner_radius</item>
+        <item name="strokeColor">@color/sw_border_input</item>
+        <item name="strokeWidth">1.25dp</item>
+        <item name="android:textColor">@color/sw_text_primary</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="Widget.SpeakWise.Button.Logout" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">@dimen/button_height_secondary</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">@dimen/button_corner_radius</item>
+        <item name="strokeColor">@color/sw_logout_stroke</item>
+        <item name="strokeWidth">1.25dp</item>
+        <item name="backgroundTint">@color/sw_surface</item>
+        <item name="android:textColor">@color/sw_error</item>
+        <item name="iconTint">@color/sw_error</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="Widget.SpeakWise.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minHeight">@dimen/touch_target_min</item>
+        <item name="cornerRadius">@dimen/button_corner_radius</item>
+        <item name="android:textColor">@color/sw_primary</item>
+        <item name="android:textSize">14.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+</resources>
