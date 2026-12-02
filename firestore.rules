@@ -1,0 +1,111 @@
+rules_version = '2';
+
+// IMPORTANT: Updating this file locally does NOT deploy it automatically.
+// Paste and publish these rules in Firebase Console -> Firestore Database -> Rules,
+// or deploy via Firebase CLI (`firebase deploy --only firestore:rules`).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function hasAuthenticatedEmail() {
+      return isSignedIn()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3
+        && request.auth.token.email.size() <= 254;
+    }
+
+    function isValidLearningTier(tier) {
+      return tier is string
+        && tier in ['FOUNDATION', 'DEVELOPING', 'COMPETENT', 'ADVANCED'];
+    }
+
+    // Strictly locks document keys to the exact 8 serialized fields of UserProfile.java
+    function hasExactUserProfileFields(data) {
+      let allowedFields = [
+        'uid',
+        'email',
+        'displayName',
+        'learningTier',
+        'speakingGoal',
+        'profileCompleted',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(allowedFields)
+        && data.keys().hasOnly(allowedFields);
+    }
+
+    // Validates all field types, bounds, ownership, and token-matched email
+    function isValidUserProfileData(data, uid) {
+      return hasExactUserProfileFields(data)
+        && hasAuthenticatedEmail()
+        && data.uid is string
+        && data.uid == uid
+        && data.email is string
+        && data.email == request.auth.token.email
+        && data.displayName is string
+        && data.displayName.size() >= 2
+        && data.displayName.size() <= 80
+        && isValidLearningTier(data.learningTier)
+        && data.speakingGoal is string
+        && data.speakingGoal.size() <= 200
+        && data.profileCompleted is bool
+        && data.profileCompleted == true
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt;
+    }
+
+    // User profile document: strictly scoped to the authenticated user's own UID
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid)
+        && isValidUserProfileData(request.resource.data, uid);
+
+      allow update: if isOwner(uid)
+        && isValidUserProfileData(request.resource.data, uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if false;
+
+      // Session & assessment subcollections: client read-only; written only by FastAPI Admin SDK
+      match /sessions/{sessionId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+
+        match /{document=**} {
+          allow read: if isOwner(uid);
+          allow write: if false;
+        }
+      }
+
+      // Final assessment reports: client read-only; written only by FastAPI Admin SDK
+      match /reports/{reportId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+
+        match /{document=**} {
+          allow read: if isOwner(uid);
+          allow write: if false;
+        }
+      }
+    }
+
+    // Default deny for all other collections and documents
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
