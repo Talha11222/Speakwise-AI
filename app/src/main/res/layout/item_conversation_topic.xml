@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/cardTopicItem"
+    style="@style/Widget.SpeakWise.Card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/spacing_sm"
+    android:clickable="true"
+    android:focusable="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/card_padding_compact">
+
+        <TextView
+            android:id="@+id/tvTopicCategoryPill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_pill_soft_blue"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.04"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="4dp"
+            android:textColor="@color/sw_on_primary_container"
+            android:textSize="11.5sp"
+            tools:text="Technology &amp; Society" />
+
+        <TextView
+            android:id="@+id/tvTopicTitle"
+            style="@style/SpeakWise.Text.CardTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_sm"
+            tools:text="Technology &amp; AI in Everyday Life" />
+
+        <TextView
+            android:id="@+id/tvTopicDescription"
+            style="@style/SpeakWise.Text.Subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_2xs"
+            android:textSize="14sp"
+            tools:text="Explore how smartphones and AI tools shape communication, learning, and productivity." />
+
+        <TextView
+            android:id="@+id/tvTopicRecommendedTiers"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_sm"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/sw_text_muted"
+            android:textSize="12sp"
+            tools:text="Recommended: Developing, Competent, Advanced" />
+
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

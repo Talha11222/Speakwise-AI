@@ -1,0 +1,323 @@
+from typing import Annotated
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Path,
+    UploadFile,
+    status,
+)
+from fastapi.responses import JSONResponse
+
+from app.core.config import Settings, get_settings
+from app.core.security import VerifiedUser, get_firestore_client, verify_firebase_token
+from app.schemas.conversation import (
+    ConversationTurnRequest,
+    ConversationTurnResponse,
+    EndSessionResponse,
+    StartSessionRequest,
+    StartSessionResponse,
+    TopicsResponse,
+    TranscribeResponse,
+    validate_safe_doc_id,
+)
+from app.services.audio_validator import read_and_validate_wav_upload
+from app.services.firestore_session_service import (
+    FirestoreSessionService,
+    SessionClosedError,
+    SessionNotFoundError,
+    SessionOwnershipError,
+    TurnInFlightError,
+    build_turn_messages,
+)
+from app.services.gemini_conversation_service import (
+    GeminiConversationService,
+    GeminiServiceError,
+)
+from app.services.stt_service import GroqSpeechToTextService
+from app.services.topic_catalog import list_curated_topics, resolve_topic
+
+router = APIRouter(tags=["conversation"])
+
+
+def get_session_service(
+    db: Annotated[object, Depends(get_firestore_client)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> FirestoreSessionService:
+    return FirestoreSessionService(
+        db=db,
+        pending_turn_stale_seconds=settings.pending_turn_stale_seconds,
+    )
+
+
+def get_stt_service(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GroqSpeechToTextService:
+    return GroqSpeechToTextService(settings=settings)
+
+
+def get_gemini_service(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GeminiConversationService:
+    return GeminiConversationService(settings=settings)
+
+
+def _raise_for_session_error(exc: Exception) -> None:
+    if isinstance(exc, SessionOwnershipError):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        )
+    if isinstance(exc, SessionNotFoundError):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        )
+    if isinstance(exc, SessionClosedError):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        )
+    if isinstance(exc, TurnInFlightError):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        )
+    raise exc
+
+
+@router.get("/topics", response_model=TopicsResponse)
+def get_conversation_topics(
+    _current_user: Annotated[VerifiedUser, Depends(verify_firebase_token)],
+) -> TopicsResponse:
+    return TopicsResponse(
+        topics=list_curated_topics(),
+        supports_surprise_topic=True,
+    )
+
+
+@router.post(
+    "/conversation/session/start",
+    response_model=StartSessionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def start_conversation_session(
+    payload: StartSessionRequest,
+    current_user: Annotated[VerifiedUser, Depends(verify_firebase_token)],
+    session_service: Annotated[FirestoreSessionService, Depends(get_session_service)],
+    gemini_service: Annotated[GeminiConversationService, Depends(get_gemini_service)],
+) -> StartSessionResponse:
+    learner_ctx = session_service.get_user_learner_context(current_user.uid)
+
+    try:
+        topic = resolve_topic(
+            topic_id=payload.topic_id,
+            learning_tier=learner_ctx.learning_tier,
+            seed_hint=f"{current_user.uid}:{payload.topic_id}",
+            custom_topic=payload.custom_topic,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    try:
+        opening_question = gemini_service.generate_opening_question(
+            topic_title=topic.title,
+            topic_description=topic.description,
+            learning_tier=learner_ctx.learning_tier,
+            speaking_goal=learner_ctx.speaking_goal,
+        )
+    except GeminiServiceError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        )
+
+    session_summary, opening_msg = session_service.create_session_with_opening(
+        verified_uid=current_user.uid,
+        topic=topic,
+        learning_tier=learner_ctx.learning_tier,
+        opening_text=opening_question,
+    )
+    return StartSessionResponse(
+        session=session_summary,
+        opening_message=opening_msg,
+    )
+
+
+@router.post("/stt/transcribe", response_model=TranscribeResponse)
+async def transcribe_spoken_turn(
+    session_id: Annotated[str, Form(...)],
+    audio_file: Annotated[UploadFile, File(...)],
+    current_user: Annotated[VerifiedUser, Depends(verify_firebase_token)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    session_service: Annotated[FirestoreSessionService, Depends(get_session_service)],
+    stt_service: Annotated[GroqSpeechToTextService, Depends(get_stt_service)],
+) -> TranscribeResponse:
+    try:
+        clean_session_id = validate_safe_doc_id(session_id, "session_id")
+    except ValueError as exc:
+        await audio_file.close()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    # Validate audio size and WAV headers (always closes upload_file in finally)
+    validated_audio = await read_and_validate_wav_upload(
+        upload_file=audio_file,
+        min_bytes=settings.min_audio_upload_bytes,
+        max_bytes=settings.max_audio_upload_bytes,
+    )
+
+    try:
+        session_service.verify_active_session_ownership(
+            verified_uid=current_user.uid,
+            session_id=clean_session_id,
+            require_active=True,
+        )
+    except (SessionOwnershipError, SessionNotFoundError, SessionClosedError) as exc:
+        _raise_for_session_error(exc)
+
+    stt_result = stt_service.transcribe_wav_bytes(
+        wav_bytes=validated_audio.raw_bytes,
+        fallback_duration_sec=validated_audio.duration_sec,
+    )
+    return TranscribeResponse(
+        session_id=clean_session_id,
+        transcript=stt_result.transcript,
+        duration_sec=stt_result.duration_sec,
+        words=stt_result.words,
+    )
+
+
+@router.post("/conversation/turn", response_model=ConversationTurnResponse)
+def process_conversation_turn(
+    payload: ConversationTurnRequest,
+    current_user: Annotated[VerifiedUser, Depends(verify_firebase_token)],
+    session_service: Annotated[FirestoreSessionService, Depends(get_session_service)],
+    gemini_service: Annotated[GeminiConversationService, Depends(get_gemini_service)],
+):
+    # Phase 1: Transactionally verify ownership, handle idempotency, and persist user transcript FIRST.
+    try:
+        reservation = session_service.reserve_or_replay_user_turn(
+            verified_uid=current_user.uid,
+            session_id=payload.session_id,
+            client_turn_id=payload.client_turn_id,
+            user_transcript=payload.user_transcript,
+            duration_sec=payload.duration_sec,
+        )
+    except (
+        SessionOwnershipError,
+        SessionNotFoundError,
+        SessionClosedError,
+        TurnInFlightError,
+    ) as exc:
+        _raise_for_session_error(exc)
+
+    if reservation.action == "REPLAY_COMPLETED":
+        user_msg, ai_msg = build_turn_messages(
+            payload.client_turn_id, reservation.turn_data
+        )
+        assert ai_msg is not None
+        return ConversationTurnResponse(
+            session_id=payload.session_id,
+            turn_id=payload.client_turn_id,
+            turn_number=int(reservation.turn_data["turnNumber"]),
+            turn_count=int(reservation.session_data.get("turnCount", 1)),
+            idempotent_replay=True,
+            user_message=user_msg,
+            ai_message=ai_msg,
+        )
+
+    # Phase 2: Request Gemini response using the persisted turn context.
+    turn_number = int(reservation.turn_data["turnNumber"])
+    persisted_transcript = str(reservation.turn_data["userTranscript"])
+    session_data = reservation.session_data
+    learner_ctx = session_service.get_user_learner_context(current_user.uid)
+
+    prior_history = session_service.load_history_before_turn(
+        verified_uid=current_user.uid,
+        session_id=payload.session_id,
+        before_turn_number=turn_number,
+    )
+
+    try:
+        ai_reply = gemini_service.generate_turn_reply(
+            topic_title=str(session_data.get("topicTitle", "General English")),
+            topic_description=str(session_data.get("topicDescription", "")),
+            learning_tier=str(
+                session_data.get("learningTier", learner_ctx.learning_tier)
+            ),
+            speaking_goal=learner_ctx.speaking_goal,
+            prior_messages=prior_history,
+            current_user_transcript=persisted_transcript,
+        )
+    except GeminiServiceError as exc:
+        session_service.mark_turn_failed(
+            verified_uid=current_user.uid,
+            session_id=payload.session_id,
+            client_turn_id=payload.client_turn_id,
+            error_code=exc.error_code,
+        )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "detail": exc.message,
+                "turn_id": payload.client_turn_id,
+                "turn_number": turn_number,
+                "transcript_saved": True,
+            },
+        )
+
+    completed_turn = session_service.mark_turn_completed(
+        verified_uid=current_user.uid,
+        session_id=payload.session_id,
+        client_turn_id=payload.client_turn_id,
+        ai_reply=ai_reply,
+    )
+    user_msg, ai_msg = build_turn_messages(payload.client_turn_id, completed_turn)
+    assert ai_msg is not None
+
+    return ConversationTurnResponse(
+        session_id=payload.session_id,
+        turn_id=payload.client_turn_id,
+        turn_number=turn_number,
+        turn_count=int(session_data.get("turnCount", turn_number)),
+        idempotent_replay=False,
+        user_message=user_msg,
+        ai_message=ai_msg,
+    )
+
+
+@router.post(
+    "/conversation/session/{session_id}/end",
+    response_model=EndSessionResponse,
+)
+def end_conversation_session(
+    session_id: Annotated[str, Path(...)],
+    current_user: Annotated[VerifiedUser, Depends(verify_firebase_token)],
+    session_service: Annotated[FirestoreSessionService, Depends(get_session_service)],
+) -> EndSessionResponse:
+    try:
+        clean_session_id = validate_safe_doc_id(session_id, "session_id")
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    try:
+        ended_summary = session_service.end_session(
+            verified_uid=current_user.uid,
+            session_id=clean_session_id,
+        )
+    except (SessionOwnershipError, SessionNotFoundError) as exc:
+        _raise_for_session_error(exc)
+
+    return EndSessionResponse(session=ended_summary)

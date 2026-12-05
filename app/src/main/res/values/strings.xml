@@ -83,8 +83,40 @@
     <string name="dashboard_goal_empty">No speaking goal added yet. Edit your profile to set a personal target for practice sessions.</string>
 
     <string name="dashboard_upcoming_overline">SPEAKING STUDIO</string>
-    <string name="dashboard_upcoming_title">AI Speaking Practice &amp; Assessment</string>
-    <string name="dashboard_upcoming_body">Turn-based AI conversations, speech assessment across 5 dimensions, and personalized exercises will unlock in upcoming milestones.</string>
+    <string name="dashboard_upcoming_title">AI Speaking Practice</string>
+    <string name="dashboard_upcoming_body">Practice multi-turn English conversations tailored to your SpeakWise Learning Tier.</string>
+    <string name="btn_start_speaking_practice">Start Speaking Practice</string>
+
+    <!-- Topic Selection (Checkpoint 2B.1) -->
+    <string name="topics_badge">SPEAKING STUDIO</string>
+    <string name="topics_title">Choose a topic</string>
+    <string name="topics_subtitle">Select a curated theme or choose Surprise Me for a tier-matched prompt.</string>
+    <string name="topics_loading">Loading speaking topics…</string>
+    <string name="topics_status_checking">Checking server…</string>
+    <string name="topics_status_online">Server Online</string>
+    <string name="topics_status_offline">Server Offline</string>
+    <string name="topics_error_title">Unable to Load Topics</string>
+    <string name="btn_retry_connection">Retry Connection</string>
+    <string name="cd_refresh_topics">Refresh topics</string>
+    <string name="topic_surprise_badge">AI TAILORED • SURPRISE ME</string>
+    <string name="topic_recommended_tiers_format">Recommended: %1$s</string>
+    <string name="topic_selected_preview_format">Selected: %1$s</string>
+    <string name="session_starting_format">Starting \"%1$s\" with SpeakWise AI…</string>
+    <string name="session_start_failed_title">Could Not Start Session</string>
+    <string name="btn_retry_topic">Retry Topic</string>
+    <string name="btn_dismiss">Dismiss</string>
+
+    <!-- Conversation Screen (Checkpoint 2B.2) -->
+    <string name="conversation_active_badge">Active Session</string>
+    <string name="conversation_tier_badge_format">%1$s Tier</string>
+    <string name="conversation_ai_opening_overline">SPEAKWISE AI • OPENING QUESTION</string>
+    <string name="conversation_ai_reply_overline">SPEAKWISE AI</string>
+    <string name="conversation_user_turn_overline">YOU</string>
+    <string name="conversation_turn_count_zero">Opening Prompt</string>
+    <string name="conversation_turn_count_format">Turn %1$d</string>
+    <string name="conversation_dock_ready_title">Read the AI prompt above</string>
+    <string name="conversation_dock_ready_subtitle">Microphone recording &amp; voice response unlock in Checkpoint 2B.3.</string>
+    <string name="cd_microphone_button">Record spoken response</string>
 
     <string name="dashboard_actions_overline">ACCOUNT ACTIONS</string>
     <string name="btn_edit_profile">Edit Profile &amp; Learning Tier</string>

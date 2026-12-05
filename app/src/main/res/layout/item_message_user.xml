@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/spacing_md">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_marginStart="36dp"
+        android:background="@drawable/bg_bubble_user"
+        android:orientation="vertical"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="15dp">
+
+        <TextView
+            android:id="@+id/tvUserBubbleOverline"
+            style="@style/SpeakWise.Text.Overline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/conversation_user_turn_overline"
+            android:textColor="@color/sw_accent_lavender_text" />
+
+        <TextView
+            android:id="@+id/tvUserBubbleText"
+            style="@style/SpeakWise.Text.Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:lineSpacingExtra="4dp"
+            tools:text="I mostly use calendar apps and note-taking tools during university lectures." />
+
+        <TextView
+            android:id="@+id/tvUserBubbleMeta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:textColor="@color/sw_text_muted"
+            android:textSize="11.5sp"
+            tools:text="5.4s • 04:33 PM" />
+    </LinearLayout>
+
+</FrameLayout>

@@ -3,6 +3,14 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
+def localProps = new Properties()
+def localPropsFile = rootProject.file("local.properties")
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def debugBackendUrl = localProps.getProperty("speakwise.backendUrl", "http://127.0.0.1:8000/")
+def releaseBackendUrl = localProps.getProperty("speakwise.releaseBackendUrl", "https://api.speakwise.invalid/")
+
 android {
     namespace 'com.talha.speakwiseai'
     compileSdk {
@@ -21,10 +29,15 @@ android {
 
     buildFeatures {
         viewBinding true
+        buildConfig true
     }
 
     buildTypes {
+        debug {
+            buildConfigField "String", "BACKEND_BASE_URL", "\"${debugBackendUrl}\""
+        }
         release {
+            buildConfigField "String", "BACKEND_BASE_URL", "\"${releaseBackendUrl}\""
             optimization {
                 enable false
             }
@@ -40,6 +53,7 @@ dependencies {
     implementation libs.activity.ktx
     implementation libs.appcompat
     implementation libs.constraintlayout
+    implementation libs.recyclerview
     implementation libs.material
     implementation libs.lifecycle.viewmodel
     implementation libs.lifecycle.livedata
@@ -48,7 +62,13 @@ dependencies {
     implementation libs.firebase.auth
     implementation libs.firebase.firestore
 
+    implementation libs.retrofit
+    implementation libs.retrofit.converter.gson
+    implementation libs.okhttp
+    implementation libs.okhttp.logging
+
     testImplementation libs.junit
+    testImplementation libs.okhttp.mockwebserver
     androidTestImplementation libs.espresso.core
     androidTestImplementation libs.ext.junit
 }

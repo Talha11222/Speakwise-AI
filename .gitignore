@@ -18,16 +18,26 @@ app/google-services.json
 google-services.json
 *firebase-adminsdk*.json
 *service-account*.json
+backend/secrets/
+secrets/
 *.pem
 *.key
 *.p12
 .env
 .env.*
 !.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
 
-# Future Python/FastAPI backend virtual environments & caches
+# Python/FastAPI backend virtual environments, temp audio & test caches
 .venv/
 venv/
+backend/.venv/
+backend/venv/
+backend/temp_audio/
 __pycache__/
 *.pyc
+.pytest_cache/
+.coverage
 

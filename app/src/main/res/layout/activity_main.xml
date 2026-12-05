@@ -355,6 +355,14 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/spacing_xs"
                     android:text="@string/dashboard_upcoming_body" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnStartSpeakingPractice"
+                    style="@style/Widget.SpeakWise.Button.Primary"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_height_primary"
+                    android:layout_marginTop="@dimen/spacing_md"
+                    android:text="@string/btn_start_speaking_practice" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
