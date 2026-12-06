@@ -18,6 +18,7 @@ import com.talha.speakwiseai.data.remote.api.SpeakWiseApiService;
 import com.talha.speakwiseai.data.remote.api.dto.ConversationMessageDto;
 import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.EndSessionResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.HealthResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.SessionSummaryDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionRequestDto;
@@ -74,6 +75,11 @@ public class ConversationRepository {
     public interface TurnCallback {
         void onSuccess(@NonNull ConversationTurnResult result);
         void onError(@NonNull TurnErrorType errorType, @NonNull String errorMessage);
+    }
+
+    public interface EndSessionCallback {
+        void onSuccess(@NonNull ConversationSession endedSession);
+        void onError(@NonNull String errorMessage);
     }
 
     private final SpeakWiseApiService apiService;
@@ -521,6 +527,84 @@ public class ConversationRepository {
                 dto.isIdempotentReplay(),
                 userMessage,
                 aiMessage
+        );
+    }
+
+    /**
+     * Ends an active speaking session via FastAPI's idempotent, transactional
+     * `POST /api/v1/conversation/session/{session_id}/end` endpoint.
+     */
+    public void endSession(
+            @NonNull String sessionId,
+            @NonNull EndSessionCallback callback
+    ) {
+        String cleanSessionId = sessionId.trim();
+        if (cleanSessionId.isEmpty()) {
+            callback.onError("Active session is missing. Unable to end session.");
+            return;
+        }
+
+        apiService.endSession(cleanSessionId).enqueue(new Callback<EndSessionResponseDto>() {
+            @Override
+            public void onResponse(
+                    @NonNull Call<EndSessionResponseDto> call,
+                    @NonNull Response<EndSessionResponseDto> response
+            ) {
+                EndSessionResponseDto body = response.body();
+                if (!response.isSuccessful() || body == null) {
+                    callback.onError(ApiErrorParser.parseHttpError(response));
+                    return;
+                }
+
+                ConversationSession mapped = mapEndSessionResponse(body);
+                if (mapped == null) {
+                    callback.onError(
+                            "Received an incomplete session completion response from the server. Please retry."
+                    );
+                    return;
+                }
+                callback.onSuccess(mapped);
+            }
+
+            @Override
+            public void onFailure(
+                    @NonNull Call<EndSessionResponseDto> call,
+                    @NonNull Throwable t
+            ) {
+                callback.onError(ApiErrorParser.parseThrowable(t));
+            }
+        });
+    }
+
+    @Nullable
+    public static ConversationSession mapEndSessionResponse(@Nullable EndSessionResponseDto dto) {
+        if (dto == null || dto.getSession() == null) {
+            return null;
+        }
+        SessionSummaryDto sessionDto = dto.getSession();
+        String sessionId = sessionDto.getSessionId();
+        String topicTitle = sessionDto.getTopicTitle();
+        if (sessionId == null || sessionId.trim().isEmpty()
+                || topicTitle == null || topicTitle.trim().isEmpty()) {
+            return null;
+        }
+
+        return new ConversationSession(
+                sessionId.trim(),
+                sessionDto.getTopicId() != null ? sessionDto.getTopicId().trim() : "",
+                topicTitle.trim(),
+                sessionDto.getTopicCategory() != null
+                        ? sessionDto.getTopicCategory().trim()
+                        : "Speaking Practice",
+                LearningTier.fromString(sessionDto.getLearningTier()),
+                sessionDto.getStatus() != null ? sessionDto.getStatus().trim() : "COMPLETED",
+                sessionDto.getTurnCount(),
+                sessionDto.getLastMessagePreview() != null
+                        ? sessionDto.getLastMessagePreview().trim()
+                        : "",
+                sessionDto.getStartedAt(),
+                sessionDto.getUpdatedAt(),
+                sessionDto.getEndedAt()
         );
     }
 }

@@ -18,6 +18,7 @@ import com.talha.speakwiseai.data.model.UserProfile;
 import com.talha.speakwiseai.databinding.ActivityMainBinding;
 import com.talha.speakwiseai.ui.auth.LoginActivity;
 import com.talha.speakwiseai.ui.conversation.TopicSelectionActivity;
+import com.talha.speakwiseai.ui.history.SessionHistoryActivity;
 import com.talha.speakwiseai.ui.profile.ProfileSetupActivity;
 import com.talha.speakwiseai.ui.profile.ProfileViewModel;
 import com.talha.speakwiseai.util.Resource;
@@ -80,6 +81,11 @@ public class MainActivity extends AppCompatActivity {
     private void setupListeners() {
         binding.btnStartSpeakingPractice.setOnClickListener(v -> {
             Intent intent = new Intent(this, TopicSelectionActivity.class);
+            startActivity(intent);
+        });
+
+        binding.btnSessionHistory.setOnClickListener(v -> {
+            Intent intent = new Intent(this, SessionHistoryActivity.class);
             startActivity(intent);
         });
 

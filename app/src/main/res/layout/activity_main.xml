@@ -363,6 +363,14 @@
                     android:layout_height="@dimen/button_height_primary"
                     android:layout_marginTop="@dimen/spacing_md"
                     android:text="@string/btn_start_speaking_practice" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSessionHistory"
+                    style="@style/Widget.SpeakWise.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_height_secondary"
+                    android:layout_marginTop="@dimen/spacing_xs"
+                    android:text="@string/btn_session_history" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

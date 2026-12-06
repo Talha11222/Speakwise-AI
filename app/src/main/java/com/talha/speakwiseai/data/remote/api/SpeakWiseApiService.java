@@ -2,6 +2,7 @@ package com.talha.speakwiseai.data.remote.api;
 
 import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.EndSessionResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.HealthResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionResponseDto;
@@ -16,9 +17,10 @@ import retrofit2.http.GET;
 import retrofit2.http.Multipart;
 import retrofit2.http.POST;
 import retrofit2.http.Part;
+import retrofit2.http.Path;
 
 /**
- * Retrofit contract for the SpeakWise AI FastAPI backend (Checkpoints 2B.1 – 2B.4).
+ * Retrofit contract for the SpeakWise AI FastAPI backend (Checkpoints 2B.1 – 2B.5.1).
  */
 public interface SpeakWiseApiService {
 
@@ -42,4 +44,7 @@ public interface SpeakWiseApiService {
     Call<ConversationTurnResponseDto> submitConversationTurn(
             @Body ConversationTurnRequestDto request
     );
+
+    @POST("api/v1/conversation/session/{sessionId}/end")
+    Call<EndSessionResponseDto> endSession(@Path("sessionId") String sessionId);
 }

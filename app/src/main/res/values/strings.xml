@@ -86,6 +86,22 @@
     <string name="dashboard_upcoming_title">AI Speaking Practice</string>
     <string name="dashboard_upcoming_body">Practice multi-turn English conversations tailored to your SpeakWise Learning Tier.</string>
     <string name="btn_start_speaking_practice">Start Speaking Practice</string>
+    <string name="btn_session_history">Session History</string>
+
+    <!-- Session History (Stage 2B.5.2) -->
+    <string name="history_title">Session History</string>
+    <string name="history_subtitle">Review your active and completed English speaking sessions.</string>
+    <string name="history_loading">Loading speaking sessions…</string>
+    <string name="history_empty_title">No speaking sessions yet</string>
+    <string name="history_empty_subtitle">Start your first AI speaking practice session to build your history.</string>
+    <string name="history_status_active">Active</string>
+    <string name="history_status_completed">Completed</string>
+    <string name="history_turn_count_zero">Opening Prompt</string>
+    <string name="history_turn_count_one">1 Turn</string>
+    <string name="history_turn_count_many">%1$d Turns</string>
+    <string name="history_date_unknown">Recent</string>
+    <string name="btn_load_more_sessions">Load More Sessions</string>
+    <string name="cd_refresh_history">Refresh session history</string>
 
     <!-- Topic Selection (Checkpoint 2B.1) -->
     <string name="topics_badge">SPEAKING STUDIO</string>
@@ -106,8 +122,18 @@
     <string name="btn_retry_topic">Retry Topic</string>
     <string name="btn_dismiss">Dismiss</string>
 
-    <!-- Conversation Screen (Checkpoints 2B.2 – 2B.4) -->
+    <!-- Conversation Screen (Checkpoints 2B.2 – 2B.5.1) -->
     <string name="conversation_active_badge">Active Session</string>
+    <string name="conversation_completed_badge">Completed</string>
+    <string name="btn_end_session">End Session</string>
+    <string name="btn_retry_end_session">Retry End Session</string>
+    <string name="dialog_end_session_title">End speaking session?</string>
+    <string name="dialog_end_session_message">This will mark your session as completed and lock further replies. You can still review messages and replay AI audio.</string>
+    <string name="dialog_end_session_confirm">End Session</string>
+    <string name="conversation_dock_ending_title">Ending session…</string>
+    <string name="conversation_dock_ending_subtitle">Saving your completed speaking session.</string>
+    <string name="conversation_dock_completed_title">Session Completed</string>
+    <string name="conversation_dock_completed_subtitle">This conversation has ended. You can still tap Listen on any AI message above to replay it.</string>
     <string name="conversation_tier_badge_format">%1$s Tier</string>
     <string name="conversation_ai_opening_overline">SPEAKWISE AI • OPENING QUESTION</string>
     <string name="conversation_ai_reply_overline">SPEAKWISE AI</string>

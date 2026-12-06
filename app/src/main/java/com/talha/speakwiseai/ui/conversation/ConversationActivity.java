@@ -17,6 +17,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -26,12 +27,14 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.talha.speakwiseai.R;
 import com.talha.speakwiseai.data.audio.SpeakWiseTtsManager;
 import com.talha.speakwiseai.data.audio.WavAudioRecorder;
 import com.talha.speakwiseai.data.local.PendingTurnStore;
 import com.talha.speakwiseai.data.model.ConversationMessage;
 import com.talha.speakwiseai.data.model.ConversationSession;
+import com.talha.speakwiseai.data.model.LoadedSessionResult;
 import com.talha.speakwiseai.data.model.StartedSessionResult;
 import com.talha.speakwiseai.databinding.ActivityConversationBinding;
 import com.talha.speakwiseai.ui.auth.LoginActivity;
@@ -48,6 +51,7 @@ import java.util.Locale;
 public class ConversationActivity extends AppCompatActivity {
 
     public static final String EXTRA_STARTED_SESSION = "extra_started_session";
+    public static final String EXTRA_EXISTING_SESSION = "extra_existing_session";
 
     private ActivityConversationBinding binding;
     private ConversationViewModel viewModel;
@@ -58,6 +62,8 @@ public class ConversationActivity extends AppCompatActivity {
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     @Nullable
     private Runnable cooldownUnlockRunnable;
+    @Nullable
+    private AlertDialog endSessionDialog;
 
     private final ActivityResultLauncher<String> recordAudioPermissionLauncher =
             registerForActivityResult(
@@ -164,7 +170,8 @@ public class ConversationActivity extends AppCompatActivity {
         viewModel.attachPendingTurnStore(new PendingTurnStore.SharedPrefsStore(this));
 
         StartedSessionResult started = readStartedSession(getIntent());
-        if (started == null && !viewModel.isInitialized()) {
+        LoadedSessionResult existing = readExistingSession(getIntent());
+        if (started == null && existing == null && !viewModel.isInitialized()) {
             // Never render an empty conversation screen.
             finish();
             return;
@@ -173,6 +180,12 @@ public class ConversationActivity extends AppCompatActivity {
             viewModel.initializeFromStartedSession(
                     started,
                     getString(R.string.pending_turn_recovered_message)
+            );
+        } else if (existing != null) {
+            viewModel.initializeFromExistingSession(
+                    existing,
+                    getString(R.string.pending_turn_recovered_message),
+                    getString(R.string.turn_in_flight_409_message)
             );
         }
 
@@ -230,6 +243,10 @@ public class ConversationActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         cancelCooldownTimer();
+        if (endSessionDialog != null) {
+            endSessionDialog.dismiss();
+            endSessionDialog = null;
+        }
         if (ttsManager != null) {
             ttsManager.shutdown();
             ttsManager = null;
@@ -243,6 +260,7 @@ public class ConversationActivity extends AppCompatActivity {
 
     private void setupListeners() {
         binding.btnBackConversation.setOnClickListener(v -> finish());
+        binding.btnEndSession.setOnClickListener(v -> handleEndSessionTap());
 
         binding.btnStopTtsSpeaking.setOnClickListener(v -> {
             if (ttsManager != null) {
@@ -287,11 +305,48 @@ public class ConversationActivity extends AppCompatActivity {
                 case CHECK_IN_FLIGHT_TURN:
                     viewModel.retryPendingTurn();
                     break;
+                case RETRY_END_SESSION:
+                    if (ttsManager != null) {
+                        ttsManager.stop();
+                    }
+                    viewModel.requestEndSession();
+                    break;
                 case NONE:
                 default:
                     break;
             }
         });
+    }
+
+    private void handleEndSessionTap() {
+        if (viewModel.isSessionCompleted()
+                || viewModel.isBusy()
+                || (audioRecorder != null && audioRecorder.isRecording())) {
+            return;
+        }
+        // If an unfinished pending turn exists, let ViewModel surface the protection banner
+        // instead of asking to end the session.
+        if (viewModel.hasPendingTurn()) {
+            viewModel.requestEndSession();
+            return;
+        }
+        if (endSessionDialog != null && endSessionDialog.isShowing()) {
+            return;
+        }
+        endSessionDialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.dialog_end_session_title)
+                .setMessage(R.string.dialog_end_session_message)
+                .setNegativeButton(R.string.btn_cancel_recording, null)
+                .setPositiveButton(R.string.dialog_end_session_confirm, (dialog, which) -> {
+                    if (audioRecorder != null && audioRecorder.isRecording()) {
+                        return;
+                    }
+                    if (ttsManager != null) {
+                        ttsManager.stop();
+                    }
+                    viewModel.requestEndSession();
+                })
+                .show();
     }
 
     private void handleAiBubbleSpeakClicked(@NonNull ConversationMessage message) {
@@ -307,7 +362,8 @@ public class ConversationActivity extends AppCompatActivity {
     }
 
     private void handleMicrophoneTap() {
-        if (viewModel.isBusy() || (audioRecorder != null && audioRecorder.isRecording())) {
+        if (!viewModel.canStartRecording()
+                || (audioRecorder != null && audioRecorder.isRecording())) {
             return;
         }
         // Always silence TTS before starting AudioRecord so AI voice is not recorded
@@ -376,32 +432,57 @@ public class ConversationActivity extends AppCompatActivity {
         switch (mode) {
             case RECORDING:
                 binding.layoutDockIdleRow.setVisibility(View.GONE);
+                binding.layoutDockCompletedRow.setVisibility(View.GONE);
                 binding.layoutDockRecordingRow.setVisibility(View.VISIBLE);
                 binding.btnCancelRecording.setEnabled(true);
                 binding.btnDoneSendRecording.setEnabled(true);
+                binding.btnEndSession.setEnabled(false);
                 break;
 
             case UPLOADING:
                 binding.layoutDockRecordingRow.setVisibility(View.GONE);
+                binding.layoutDockCompletedRow.setVisibility(View.GONE);
                 binding.layoutDockIdleRow.setVisibility(View.VISIBLE);
                 binding.progressDockUploading.setVisibility(View.VISIBLE);
                 binding.frameMicDockPreview.setVisibility(View.GONE);
                 binding.tvDockStatusTitle.setText(R.string.conversation_dock_uploading_title);
                 binding.tvDockStatusSubtitle.setText(R.string.conversation_dock_uploading_subtitle);
+                binding.btnEndSession.setEnabled(false);
                 break;
 
             case WAITING_FOR_AI:
                 binding.layoutDockRecordingRow.setVisibility(View.GONE);
+                binding.layoutDockCompletedRow.setVisibility(View.GONE);
                 binding.layoutDockIdleRow.setVisibility(View.VISIBLE);
                 binding.progressDockUploading.setVisibility(View.VISIBLE);
                 binding.frameMicDockPreview.setVisibility(View.GONE);
                 binding.tvDockStatusTitle.setText(R.string.conversation_dock_thinking_title);
                 binding.tvDockStatusSubtitle.setText(R.string.conversation_dock_thinking_subtitle);
+                binding.btnEndSession.setEnabled(false);
+                break;
+
+            case ENDING_SESSION:
+                binding.layoutDockRecordingRow.setVisibility(View.GONE);
+                binding.layoutDockCompletedRow.setVisibility(View.GONE);
+                binding.layoutDockIdleRow.setVisibility(View.VISIBLE);
+                binding.progressDockUploading.setVisibility(View.VISIBLE);
+                binding.frameMicDockPreview.setVisibility(View.GONE);
+                binding.tvDockStatusTitle.setText(R.string.conversation_dock_ending_title);
+                binding.tvDockStatusSubtitle.setText(R.string.conversation_dock_ending_subtitle);
+                binding.btnEndSession.setEnabled(false);
+                break;
+
+            case COMPLETED:
+                binding.layoutDockRecordingRow.setVisibility(View.GONE);
+                binding.layoutDockIdleRow.setVisibility(View.GONE);
+                binding.layoutDockCompletedRow.setVisibility(View.VISIBLE);
+                binding.btnEndSession.setVisibility(View.GONE);
                 break;
 
             case IDLE:
             default:
                 binding.layoutDockRecordingRow.setVisibility(View.GONE);
+                binding.layoutDockCompletedRow.setVisibility(View.GONE);
                 binding.layoutDockIdleRow.setVisibility(View.VISIBLE);
                 binding.progressDockUploading.setVisibility(View.GONE);
                 binding.frameMicDockPreview.setVisibility(View.VISIBLE);
@@ -409,6 +490,9 @@ public class ConversationActivity extends AppCompatActivity {
                 binding.frameMicDockPreview.setAlpha(1.0f);
                 binding.tvDockStatusTitle.setText(R.string.conversation_dock_ready_title);
                 binding.tvDockStatusSubtitle.setText(R.string.conversation_dock_ready_subtitle);
+                boolean active = !viewModel.isSessionCompleted();
+                binding.btnEndSession.setVisibility(active ? View.VISIBLE : View.GONE);
+                binding.btnEndSession.setEnabled(active);
                 break;
         }
     }
@@ -459,6 +543,12 @@ public class ConversationActivity extends AppCompatActivity {
                 }
                 break;
 
+            case RETRY_END_SESSION:
+                binding.btnDockErrorAction.setVisibility(View.VISIBLE);
+                binding.btnDockErrorAction.setEnabled(true);
+                binding.btnDockErrorAction.setText(R.string.btn_retry_end_session);
+                break;
+
             case NONE:
             default:
                 binding.btnDockErrorAction.setVisibility(View.GONE);
@@ -486,7 +576,10 @@ public class ConversationActivity extends AppCompatActivity {
         binding.tvSessionTurnPill.setText(session.getTurnCount() == 0
                 ? getString(R.string.conversation_turn_count_zero)
                 : getString(R.string.conversation_turn_count_format, session.getTurnCount()));
-        binding.tvSessionStatusLabel.setText(R.string.conversation_active_badge);
+        binding.tvSessionStatusLabel.setText(session.isActive()
+                ? R.string.conversation_active_badge
+                : R.string.conversation_completed_badge);
+        binding.btnEndSession.setVisibility(session.isActive() ? View.VISIBLE : View.GONE);
     }
 
     private void openAppSettings() {
@@ -518,6 +611,21 @@ public class ConversationActivity extends AppCompatActivity {
         return extra instanceof StartedSessionResult ? (StartedSessionResult) extra : null;
     }
 
+    @Nullable
+    @SuppressWarnings("deprecation")
+    private static LoadedSessionResult readExistingSession(@Nullable Intent intent) {
+        if (intent == null) {
+            return null;
+        }
+        Serializable extra;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            extra = intent.getSerializableExtra(EXTRA_EXISTING_SESSION, LoadedSessionResult.class);
+        } else {
+            extra = intent.getSerializableExtra(EXTRA_EXISTING_SESSION);
+        }
+        return extra instanceof LoadedSessionResult ? (LoadedSessionResult) extra : null;
+    }
+
     private void redirectToLogin() {
         Intent intent = new Intent(this, LoginActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
@@ -526,9 +634,16 @@ public class ConversationActivity extends AppCompatActivity {
     }
 
     @NonNull
-    static Intent createIntent(@NonNull android.content.Context context,
-                               @NonNull StartedSessionResult result) {
+    public static Intent createIntent(@NonNull android.content.Context context,
+                                      @NonNull StartedSessionResult result) {
         return new Intent(context, ConversationActivity.class)
                 .putExtra(EXTRA_STARTED_SESSION, result);
+    }
+
+    @NonNull
+    public static Intent createExistingSessionIntent(@NonNull android.content.Context context,
+                                                     @NonNull LoadedSessionResult result) {
+        return new Intent(context, ConversationActivity.class)
+                .putExtra(EXTRA_EXISTING_SESSION, result);
     }
 }

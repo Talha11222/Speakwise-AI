@@ -94,13 +94,25 @@
 
             <TextView
                 android:id="@+id/tvSessionStatusLabel"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/spacing_sm"
+                android:layout_weight="1"
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/conversation_active_badge"
                 android:textColor="@color/sw_text_muted"
                 android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnEndSession"
+                style="@style/Widget.SpeakWise.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="36dp"
+                android:paddingHorizontal="8dp"
+                android:text="@string/btn_end_session"
+                android:textColor="@color/sw_error"
+                android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -345,6 +357,33 @@
                     android:layout_weight="1.35"
                     android:text="@string/btn_done_and_send" />
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- Completed Session Footer (Read-only mode; Listen replay stays active) -->
+        <LinearLayout
+            android:id="@+id/layoutDockCompletedRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone"
+            tools:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvDockCompletedTitle"
+                style="@style/SpeakWise.Text.CardTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/conversation_dock_completed_title"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/tvDockCompletedSubtitle"
+                style="@style/SpeakWise.Text.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/conversation_dock_completed_subtitle"
+                android:textSize="12.5sp" />
         </LinearLayout>
     </LinearLayout>
 
