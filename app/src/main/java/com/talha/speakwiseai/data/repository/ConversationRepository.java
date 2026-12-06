@@ -3,11 +3,14 @@ package com.talha.speakwiseai.data.repository;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.talha.speakwiseai.data.audio.WavAudioHelper;
 import com.talha.speakwiseai.data.model.ConversationMessage;
 import com.talha.speakwiseai.data.model.ConversationSession;
 import com.talha.speakwiseai.data.model.ConversationTopic;
 import com.talha.speakwiseai.data.model.LearningTier;
 import com.talha.speakwiseai.data.model.StartedSessionResult;
+import com.talha.speakwiseai.data.model.TranscriptionResult;
+import com.talha.speakwiseai.data.model.WordTimestamp;
 import com.talha.speakwiseai.data.remote.api.ApiClient;
 import com.talha.speakwiseai.data.remote.api.ApiErrorParser;
 import com.talha.speakwiseai.data.remote.api.SpeakWiseApiService;
@@ -18,11 +21,17 @@ import com.talha.speakwiseai.data.remote.api.dto.StartSessionRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.TopicDto;
 import com.talha.speakwiseai.data.remote.api.dto.TopicsResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.TranscribeResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.WordTimestampDto;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import okhttp3.MediaType;
+import okhttp3.MultipartBody;
+import okhttp3.RequestBody;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
@@ -44,6 +53,11 @@ public class ConversationRepository {
 
     public interface StartSessionCallback {
         void onSuccess(@NonNull StartedSessionResult result);
+        void onError(@NonNull String errorMessage);
+    }
+
+    public interface TranscribeCallback {
+        void onSuccess(@NonNull TranscriptionResult result);
         void onError(@NonNull String errorMessage);
     }
 
@@ -245,5 +259,111 @@ public class ConversationRepository {
         );
 
         return new StartedSessionResult(session, openingMessage);
+    }
+
+    /**
+     * Validates a recorded WAV file and uploads it as `multipart/form-data` to
+     * `POST /api/v1/stt/transcribe`. The caller must keep {@code wavFile} intact until
+     * {@code callback} finishes so OkHttp's single 401 auth retry can re-read the file if needed.
+     */
+    public void transcribeAudio(
+            @NonNull String sessionId,
+            @NonNull File wavFile,
+            @NonNull TranscribeCallback callback
+    ) {
+        String cleanSessionId = sessionId.trim();
+        if (cleanSessionId.isEmpty()) {
+            callback.onError("Active session is missing. Please restart the speaking session.");
+            return;
+        }
+
+        WavAudioHelper.ValidationResult validation = WavAudioHelper.validateWavFile(wavFile);
+        if (!validation.isValid()) {
+            String msg = validation.getErrorMessage();
+            callback.onError(msg != null ? msg : "Recorded audio file is invalid.");
+            return;
+        }
+
+        MediaType textPlain = MediaType.parse("text/plain");
+        MediaType audioWav = MediaType.parse("audio/wav");
+
+        RequestBody sessionIdBody = RequestBody.create(cleanSessionId, textPlain);
+        RequestBody audioFileBody = RequestBody.create(wavFile, audioWav);
+        MultipartBody.Part audioPart = MultipartBody.Part.createFormData(
+                "audio_file",
+                "utterance.wav",
+                audioFileBody
+        );
+
+        apiService.transcribeAudio(sessionIdBody, audioPart)
+                .enqueue(new Callback<TranscribeResponseDto>() {
+                    @Override
+                    public void onResponse(
+                            @NonNull Call<TranscribeResponseDto> call,
+                            @NonNull Response<TranscribeResponseDto> response
+                    ) {
+                        TranscribeResponseDto body = response.body();
+                        if (!response.isSuccessful() || body == null) {
+                            callback.onError(ApiErrorParser.parseHttpError(response));
+                            return;
+                        }
+
+                        TranscriptionResult mapped = mapTranscribeResponse(body, cleanSessionId);
+                        if (mapped == null) {
+                            callback.onError(
+                                    "No clear speech was returned by transcription. Please try speaking again."
+                            );
+                            return;
+                        }
+                        callback.onSuccess(mapped);
+                    }
+
+                    @Override
+                    public void onFailure(
+                            @NonNull Call<TranscribeResponseDto> call,
+                            @NonNull Throwable t
+                    ) {
+                        callback.onError(ApiErrorParser.parseThrowable(t));
+                    }
+                });
+    }
+
+    @Nullable
+    public static TranscriptionResult mapTranscribeResponse(
+            @Nullable TranscribeResponseDto dto,
+            @NonNull String fallbackSessionId
+    ) {
+        if (dto == null || dto.getTranscript() == null) {
+            return null;
+        }
+        String cleanTranscript = dto.getTranscript().trim();
+        if (cleanTranscript.isEmpty()) {
+            return null;
+        }
+        String resolvedSessionId = (dto.getSessionId() != null
+                && !dto.getSessionId().trim().isEmpty())
+                ? dto.getSessionId().trim()
+                : fallbackSessionId;
+
+        List<WordTimestamp> mappedWords = new ArrayList<>();
+        List<WordTimestampDto> rawWords = dto.getWords();
+        if (rawWords != null) {
+            for (WordTimestampDto item : rawWords) {
+                if (item != null && item.getWord() != null && !item.getWord().trim().isEmpty()) {
+                    mappedWords.add(new WordTimestamp(
+                            item.getWord().trim(),
+                            item.getStartSec(),
+                            item.getEndSec()
+                    ));
+                }
+            }
+        }
+
+        return new TranscriptionResult(
+                resolvedSessionId,
+                cleanTranscript,
+                dto.getDurationSec(),
+                mappedWords
+        );
     }
 }

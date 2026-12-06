@@ -15,6 +15,7 @@ import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Renders AI (left) and learner (right) chat bubbles for a conversation session.
@@ -100,7 +101,15 @@ public class ConversationMessageAdapter extends RecyclerView.Adapter<RecyclerVie
         void bind(@NonNull ConversationMessage message) {
             binding.tvUserBubbleOverline.setText(R.string.conversation_user_turn_overline);
             binding.tvUserBubbleText.setText(message.getText());
-            binding.tvUserBubbleMeta.setText(formatTime(message.getCreatedAt()));
+            String timeText = formatTime(message.getCreatedAt());
+            if (message.getAudioDurationSec() > 0.0) {
+                String durationText = String.format(Locale.US, "%.1fs", message.getAudioDurationSec());
+                binding.tvUserBubbleMeta.setText(
+                        timeText.isEmpty() ? durationText : durationText + " • " + timeText
+                );
+            } else {
+                binding.tvUserBubbleMeta.setText(timeText);
+            }
         }
     }
 }

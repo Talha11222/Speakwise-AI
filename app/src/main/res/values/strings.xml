@@ -106,7 +106,7 @@
     <string name="btn_retry_topic">Retry Topic</string>
     <string name="btn_dismiss">Dismiss</string>
 
-    <!-- Conversation Screen (Checkpoint 2B.2) -->
+    <!-- Conversation Screen (Checkpoints 2B.2 – 2B.3) -->
     <string name="conversation_active_badge">Active Session</string>
     <string name="conversation_tier_badge_format">%1$s Tier</string>
     <string name="conversation_ai_opening_overline">SPEAKWISE AI • OPENING QUESTION</string>
@@ -114,8 +114,21 @@
     <string name="conversation_user_turn_overline">YOU</string>
     <string name="conversation_turn_count_zero">Opening Prompt</string>
     <string name="conversation_turn_count_format">Turn %1$d</string>
-    <string name="conversation_dock_ready_title">Read the AI prompt above</string>
-    <string name="conversation_dock_ready_subtitle">Microphone recording &amp; voice response unlock in Checkpoint 2B.3.</string>
+    <string name="conversation_dock_ready_title">Tap the mic to speak</string>
+    <string name="conversation_dock_ready_subtitle">Record up to 90 seconds (WAV) for speech-to-text transcription.</string>
+    <string name="conversation_dock_transcribed_title">Transcript received</string>
+    <string name="conversation_dock_transcribed_subtitle">Tap the mic to record again. AI replies &amp; voice playback unlock in Stage 2B.4.</string>
+    <string name="conversation_dock_recording_title">Recording your response…</string>
+    <string name="conversation_dock_timer_format">%1$s / 01:30</string>
+    <string name="conversation_dock_uploading_title">Transcribing your speech…</string>
+    <string name="conversation_dock_uploading_subtitle">Uploading WAV audio to SpeakWise AI backend.</string>
+    <string name="btn_cancel_recording">Cancel</string>
+    <string name="btn_done_and_send">Done &amp; Send</string>
+    <string name="btn_retry_upload">Retry Upload</string>
+    <string name="btn_open_settings">Open Settings</string>
+    <string name="mic_permission_denied_message">Microphone permission is required to record your spoken English response. Tap the mic to allow access.</string>
+    <string name="mic_permission_permanently_denied_message">Microphone access is disabled in system settings. Open Settings to enable Microphone permission for SpeakWise AI.</string>
+    <string name="conversation_max_duration_reached_notice">Maximum 90-second recording length reached. Uploading…</string>
     <string name="cd_microphone_button">Record spoken response</string>
 
     <string name="dashboard_actions_overline">ACCOUNT ACTIONS</string>

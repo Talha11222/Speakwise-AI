@@ -4,14 +4,19 @@ import com.talha.speakwiseai.data.remote.api.dto.HealthResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.TopicsResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.TranscribeResponseDto;
 
+import okhttp3.MultipartBody;
+import okhttp3.RequestBody;
 import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.GET;
+import retrofit2.http.Multipart;
 import retrofit2.http.POST;
+import retrofit2.http.Part;
 
 /**
- * Retrofit contract for the SpeakWise AI FastAPI backend (Checkpoints 2B.1 – 2B.2).
+ * Retrofit contract for the SpeakWise AI FastAPI backend (Checkpoints 2B.1 – 2B.3).
  */
 public interface SpeakWiseApiService {
 
@@ -23,4 +28,11 @@ public interface SpeakWiseApiService {
 
     @POST("api/v1/conversation/session/start")
     Call<StartSessionResponseDto> startSession(@Body StartSessionRequestDto request);
+
+    @Multipart
+    @POST("api/v1/stt/transcribe")
+    Call<TranscribeResponseDto> transcribeAudio(
+            @Part("session_id") RequestBody sessionId,
+            @Part MultipartBody.Part audioFile
+    );
 }

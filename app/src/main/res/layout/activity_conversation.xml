@@ -121,62 +121,194 @@
         android:paddingBottom="@dimen/spacing_lg"
         tools:listitem="@layout/item_message_ai" />
 
+    <!-- Inline Error / Permission Banner (Hidden unless an error occurs) -->
+    <LinearLayout
+        android:id="@+id/cardDockError"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/screen_padding_horizontal"
+        android:layout_marginBottom="@dimen/spacing_xs"
+        android:background="@drawable/bg_error_banner"
+        android:orientation="vertical"
+        android:padding="@dimen/spacing_sm"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <TextView
+            android:id="@+id/tvDockErrorMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif"
+            android:textColor="@color/sw_on_error_container"
+            android:textSize="13sp"
+            tools:text="Microphone permission is required to record your spoken English response." />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:gravity="end"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDismissDockError"
+                style="@style/Widget.SpeakWise.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/btn_dismiss"
+                android:textColor="@color/sw_on_error_container" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDockErrorAction"
+                style="@style/Widget.SpeakWise.Button.Primary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/spacing_xs"
+                android:minHeight="40dp"
+                android:text="@string/btn_retry_upload"
+                android:textSize="13.5sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="@color/sw_divider" />
 
-    <!-- Bottom Speaking Dock (Preview state in Checkpoint 2B.2; Mic capture unlocks in 2B.3) -->
+    <!-- Bottom Speaking Dock (Audio recording & WAV upload in Stage 2B.3) -->
     <LinearLayout
         android:id="@+id/layoutSpeakingDock"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/sw_surface"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:paddingHorizontal="@dimen/screen_padding_horizontal"
         android:paddingVertical="@dimen/spacing_md">
 
+        <!-- Idle / Uploading Row -->
         <LinearLayout
-            android:layout_width="0dp"
+            android:id="@+id/layoutDockIdleRow"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="@dimen/spacing_md"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/tvDockStatusTitle"
-                style="@style/SpeakWise.Text.CardTitle"
-                android:layout_width="match_parent"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/conversation_dock_ready_title"
-                android:textSize="15sp" />
+                android:layout_marginEnd="@dimen/spacing_md"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/tvDockStatusSubtitle"
-                style="@style/SpeakWise.Text.Caption"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="@string/conversation_dock_ready_subtitle"
-                android:textSize="12.5sp" />
+                <TextView
+                    android:id="@+id/tvDockStatusTitle"
+                    style="@style/SpeakWise.Text.CardTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/conversation_dock_ready_title"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/tvDockStatusSubtitle"
+                    style="@style/SpeakWise.Text.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/conversation_dock_ready_subtitle"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/progressDockUploading"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="@dimen/spacing_xs"
+                android:indeterminate="true"
+                android:visibility="gone" />
+
+            <FrameLayout
+                android:id="@+id/frameMicDockPreview"
+                android:layout_width="54dp"
+                android:layout_height="54dp"
+                android:background="@drawable/bg_mic_dock_circle"
+                android:clickable="true"
+                android:contentDescription="@string/cd_microphone_button"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_mic" />
+            </FrameLayout>
         </LinearLayout>
 
-        <FrameLayout
-            android:id="@+id/frameMicDockPreview"
-            android:layout_width="54dp"
-            android:layout_height="54dp"
-            android:alpha="0.55"
-            android:background="@drawable/bg_mic_dock_circle"
-            android:contentDescription="@string/cd_microphone_button">
+        <!-- Active Recording Controls Row -->
+        <LinearLayout
+            android:id="@+id/layoutDockRecordingRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone"
+            tools:visibility="gone">
 
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_mic" />
-        </FrameLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvRecordingStatus"
+                    style="@style/SpeakWise.Text.CardTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/conversation_dock_recording_title"
+                    android:textColor="@color/sw_error"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/tvRecordingTimer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pill_soft_blue"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:textColor="@color/sw_on_primary_container"
+                    android:textSize="13sp"
+                    tools:text="00:12 / 01:30" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCancelRecording"
+                    style="@style/Widget.SpeakWise.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="@dimen/spacing_xs"
+                    android:layout_weight="1"
+                    android:text="@string/btn_cancel_recording" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnDoneSendRecording"
+                    style="@style/Widget.SpeakWise.Button.Primary"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/spacing_xs"
+                    android:layout_weight="1.35"
+                    android:text="@string/btn_done_and_send" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>
