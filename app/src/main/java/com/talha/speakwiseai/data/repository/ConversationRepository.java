@@ -7,6 +7,7 @@ import com.talha.speakwiseai.data.audio.WavAudioHelper;
 import com.talha.speakwiseai.data.model.ConversationMessage;
 import com.talha.speakwiseai.data.model.ConversationSession;
 import com.talha.speakwiseai.data.model.ConversationTopic;
+import com.talha.speakwiseai.data.model.ConversationTurnResult;
 import com.talha.speakwiseai.data.model.LearningTier;
 import com.talha.speakwiseai.data.model.StartedSessionResult;
 import com.talha.speakwiseai.data.model.TranscriptionResult;
@@ -15,6 +16,8 @@ import com.talha.speakwiseai.data.remote.api.ApiClient;
 import com.talha.speakwiseai.data.remote.api.ApiErrorParser;
 import com.talha.speakwiseai.data.remote.api.SpeakWiseApiService;
 import com.talha.speakwiseai.data.remote.api.dto.ConversationMessageDto;
+import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnRequestDto;
+import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.HealthResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.SessionSummaryDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionRequestDto;
@@ -59,6 +62,18 @@ public class ConversationRepository {
     public interface TranscribeCallback {
         void onSuccess(@NonNull TranscriptionResult result);
         void onError(@NonNull String errorMessage);
+    }
+
+    public enum TurnErrorType {
+        IN_FLIGHT_409,
+        SESSION_CLOSED_409,
+        RETRYABLE,
+        NON_RETRYABLE
+    }
+
+    public interface TurnCallback {
+        void onSuccess(@NonNull ConversationTurnResult result);
+        void onError(@NonNull TurnErrorType errorType, @NonNull String errorMessage);
     }
 
     private final SpeakWiseApiService apiService;
@@ -364,6 +379,148 @@ public class ConversationRepository {
                 cleanTranscript,
                 dto.getDurationSec(),
                 mappedWords
+        );
+    }
+
+    /**
+     * Submits a transcribed user utterance to `POST /api/v1/conversation/turn` with an
+     * idempotent {@code clientTurnId}. Classifies HTTP 409 into in-flight vs. closed-session
+     * so callers can preserve pending turns without tight retry loops.
+     */
+    public void submitConversationTurn(
+            @NonNull String sessionId,
+            @NonNull String clientTurnId,
+            @NonNull String userTranscript,
+            double durationSec,
+            @NonNull TurnCallback callback
+    ) {
+        String cleanSessionId = sessionId.trim();
+        String cleanTurnId = clientTurnId.trim();
+        String cleanTranscript = userTranscript.trim();
+
+        if (cleanSessionId.isEmpty() || cleanTurnId.isEmpty() || cleanTranscript.isEmpty()) {
+            callback.onError(
+                    TurnErrorType.NON_RETRYABLE,
+                    "Turn data is incomplete. Please record your response again."
+            );
+            return;
+        }
+
+        ConversationTurnRequestDto requestDto = new ConversationTurnRequestDto(
+                cleanSessionId,
+                cleanTurnId,
+                cleanTranscript,
+                durationSec
+        );
+
+        apiService.submitConversationTurn(requestDto)
+                .enqueue(new Callback<ConversationTurnResponseDto>() {
+                    @Override
+                    public void onResponse(
+                            @NonNull Call<ConversationTurnResponseDto> call,
+                            @NonNull Response<ConversationTurnResponseDto> response
+                    ) {
+                        ConversationTurnResponseDto body = response.body();
+                        if (!response.isSuccessful() || body == null) {
+                            String errorMessage = ApiErrorParser.parseHttpError(response);
+                            TurnErrorType type = classifyTurnHttpError(response.code(), errorMessage);
+                            callback.onError(type, errorMessage);
+                            return;
+                        }
+
+                        ConversationTurnResult mapped = mapTurnResponse(body);
+                        if (mapped == null) {
+                            callback.onError(
+                                    TurnErrorType.RETRYABLE,
+                                    "Received an incomplete AI reply from the server. Please tap Retry."
+                            );
+                            return;
+                        }
+                        callback.onSuccess(mapped);
+                    }
+
+                    @Override
+                    public void onFailure(
+                            @NonNull Call<ConversationTurnResponseDto> call,
+                            @NonNull Throwable t
+                    ) {
+                        callback.onError(TurnErrorType.RETRYABLE, ApiErrorParser.parseThrowable(t));
+                    }
+                });
+    }
+
+    @NonNull
+    public static TurnErrorType classifyTurnHttpError(int statusCode, @NonNull String errorMessage) {
+        if (statusCode == 409) {
+            String lower = errorMessage.toLowerCase(java.util.Locale.US);
+            if (lower.contains("ended") || lower.contains("closed")) {
+                return TurnErrorType.SESSION_CLOSED_409;
+            }
+            return TurnErrorType.IN_FLIGHT_409;
+        }
+        if (statusCode == 400 || statusCode == 403 || statusCode == 404 || statusCode == 422) {
+            return TurnErrorType.NON_RETRYABLE;
+        }
+        // 401, 408, 429, 5xx are recoverable while preserving client_turn_id
+        return TurnErrorType.RETRYABLE;
+    }
+
+    @Nullable
+    public static ConversationTurnResult mapTurnResponse(@Nullable ConversationTurnResponseDto dto) {
+        if (dto == null || dto.getUserMessage() == null || dto.getAiMessage() == null) {
+            return null;
+        }
+        String sessionId = dto.getSessionId();
+        String turnId = dto.getTurnId();
+        ConversationMessageDto userDto = dto.getUserMessage();
+        ConversationMessageDto aiDto = dto.getAiMessage();
+
+        if (sessionId == null || sessionId.trim().isEmpty()
+                || turnId == null || turnId.trim().isEmpty()
+                || userDto.getText() == null || userDto.getText().trim().isEmpty()
+                || aiDto.getText() == null || aiDto.getText().trim().isEmpty()) {
+            return null;
+        }
+
+        String cleanTurnId = turnId.trim();
+        int turnNumber = Math.max(1, dto.getTurnNumber());
+        int turnCount = Math.max(turnNumber, dto.getTurnCount());
+
+        String userMsgId = (userDto.getMessageId() != null && !userDto.getMessageId().trim().isEmpty())
+                ? userDto.getMessageId().trim()
+                : cleanTurnId + "_user";
+        String aiMsgId = (aiDto.getMessageId() != null && !aiDto.getMessageId().trim().isEmpty())
+                ? aiDto.getMessageId().trim()
+                : cleanTurnId + "_ai";
+
+        ConversationMessage userMessage = new ConversationMessage(
+                userMsgId,
+                userDto.getTurnNumber() > 0 ? userDto.getTurnNumber() : turnNumber,
+                userDto.getSequenceIndex(),
+                ConversationMessage.ROLE_USER,
+                userDto.getText().trim(),
+                userDto.getAudioDurationSec(),
+                userDto.getCreatedAt()
+        );
+
+        ConversationMessage aiMessage = new ConversationMessage(
+                aiMsgId,
+                aiDto.getTurnNumber() > 0 ? aiDto.getTurnNumber() : turnNumber,
+                aiDto.getSequenceIndex(),
+                ConversationMessage.ROLE_ASSISTANT,
+                aiDto.getText().trim(),
+                aiDto.getAudioDurationSec(),
+                aiDto.getCreatedAt()
+        );
+
+        return new ConversationTurnResult(
+                sessionId.trim(),
+                cleanTurnId,
+                turnNumber,
+                turnCount,
+                dto.isIdempotentReplay(),
+                userMessage,
+                aiMessage
         );
     }
 }

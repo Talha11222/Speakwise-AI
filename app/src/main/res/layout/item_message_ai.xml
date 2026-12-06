@@ -32,14 +32,36 @@
             android:lineSpacingExtra="5dp"
             tools:text="Hello! It is great to practice with you today. How do smartphones and AI tools help you organize your daily tasks or studies?" />
 
-        <TextView
-            android:id="@+id/tvAiBubbleTimestamp"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/spacing_sm"
-            android:textColor="@color/sw_text_muted"
-            android:textSize="11.5sp"
-            tools:text="04:32 PM" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvAiBubbleTimestamp"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/sw_text_muted"
+                android:textSize="11.5sp"
+                tools:text="04:32 PM" />
+
+            <TextView
+                android:id="@+id/btnAiBubbleSpeak"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_soft_blue"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="5dp"
+                android:text="@string/btn_listen_ai"
+                android:textColor="@color/sw_on_primary_container"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
 
 </FrameLayout>

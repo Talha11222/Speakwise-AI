@@ -4,6 +4,7 @@ import android.view.LayoutInflater;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.talha.speakwiseai.R;
@@ -18,18 +19,44 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Renders AI (left) and learner (right) chat bubbles for a conversation session.
+ * Renders AI (left, with Listen/Stop TTS control) and learner (right) chat bubbles.
  */
 public class ConversationMessageAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+
+    public interface OnAiSpeakClickListener {
+        void onAiSpeakClicked(@NonNull ConversationMessage message);
+    }
 
     static final int VIEW_TYPE_AI = 1;
     static final int VIEW_TYPE_USER = 2;
 
     private final List<ConversationMessage> messages = new ArrayList<>();
+    @Nullable
+    private final OnAiSpeakClickListener speakClickListener;
+    @Nullable
+    private String speakingMessageId;
+
+    public ConversationMessageAdapter() {
+        this(null);
+    }
+
+    public ConversationMessageAdapter(@Nullable OnAiSpeakClickListener speakClickListener) {
+        this.speakClickListener = speakClickListener;
+    }
 
     public void submitMessages(@NonNull List<ConversationMessage> newMessages) {
         messages.clear();
         messages.addAll(newMessages);
+        notifyDataSetChanged();
+    }
+
+    public void setSpeakingMessageId(@Nullable String activeMessageId) {
+        String previous = this.speakingMessageId;
+        if ((previous == null && activeMessageId == null)
+                || (previous != null && previous.equals(activeMessageId))) {
+            return;
+        }
+        this.speakingMessageId = activeMessageId;
         notifyDataSetChanged();
     }
 
@@ -52,7 +79,9 @@ public class ConversationMessageAdapter extends RecyclerView.Adapter<RecyclerVie
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
         ConversationMessage message = messages.get(position);
         if (holder instanceof AiViewHolder) {
-            ((AiViewHolder) holder).bind(message);
+            boolean isCurrentlySpeaking = speakingMessageId != null
+                    && speakingMessageId.equals(message.getMessageId());
+            ((AiViewHolder) holder).bind(message, isCurrentlySpeaking, speakClickListener);
         } else if (holder instanceof UserViewHolder) {
             ((UserViewHolder) holder).bind(message);
         }
@@ -79,7 +108,11 @@ public class ConversationMessageAdapter extends RecyclerView.Adapter<RecyclerVie
             this.binding = binding;
         }
 
-        void bind(@NonNull ConversationMessage message) {
+        void bind(
+                @NonNull ConversationMessage message,
+                boolean isCurrentlySpeaking,
+                @Nullable OnAiSpeakClickListener listener
+        ) {
             binding.tvAiBubbleOverline.setText(
                     message.isOpeningQuestion()
                             ? R.string.conversation_ai_opening_overline
@@ -87,6 +120,14 @@ public class ConversationMessageAdapter extends RecyclerView.Adapter<RecyclerVie
             );
             binding.tvAiBubbleText.setText(message.getText());
             binding.tvAiBubbleTimestamp.setText(formatTime(message.getCreatedAt()));
+            binding.btnAiBubbleSpeak.setText(
+                    isCurrentlySpeaking ? R.string.btn_stop_speaking : R.string.btn_listen_ai
+            );
+            binding.btnAiBubbleSpeak.setOnClickListener(v -> {
+                if (listener != null) {
+                    listener.onAiSpeakClicked(message);
+                }
+            });
         }
     }
 

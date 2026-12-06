@@ -6,6 +6,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.Toast;
@@ -25,7 +27,10 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.talha.speakwiseai.R;
+import com.talha.speakwiseai.data.audio.SpeakWiseTtsManager;
 import com.talha.speakwiseai.data.audio.WavAudioRecorder;
+import com.talha.speakwiseai.data.local.PendingTurnStore;
+import com.talha.speakwiseai.data.model.ConversationMessage;
 import com.talha.speakwiseai.data.model.ConversationSession;
 import com.talha.speakwiseai.data.model.StartedSessionResult;
 import com.talha.speakwiseai.databinding.ActivityConversationBinding;
@@ -36,9 +41,9 @@ import java.io.Serializable;
 import java.util.Locale;
 
 /**
- * Conversation screen opened only after the backend has created a session (201 Created).
- * Stage 2B.3: adds 16 kHz mono 16-bit PCM WAV recording and multipart upload to
- * `POST /api/v1/stt/transcribe`. Gemini conversation turns and TTS belong to Stage 2B.4.
+ * Conversation screen coordinating WAV recording, Groq Whisper STT upload,
+ * idempotent Gemini turn submission (`/api/v1/conversation/turn`),
+ * process-death PendingTurn recovery, and native Android TextToSpeech playback.
  */
 public class ConversationActivity extends AppCompatActivity {
 
@@ -48,6 +53,11 @@ public class ConversationActivity extends AppCompatActivity {
     private ConversationViewModel viewModel;
     private ConversationMessageAdapter messageAdapter;
     private WavAudioRecorder audioRecorder;
+    private SpeakWiseTtsManager ttsManager;
+
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    @Nullable
+    private Runnable cooldownUnlockRunnable;
 
     private final ActivityResultLauncher<String> recordAudioPermissionLauncher =
             registerForActivityResult(
@@ -114,6 +124,34 @@ public class ConversationActivity extends AppCompatActivity {
                 }
             };
 
+    private final SpeakWiseTtsManager.TtsListener ttsListener =
+            new SpeakWiseTtsManager.TtsListener() {
+                @Override
+                public void onSpeakingStateChanged(
+                        boolean isSpeaking,
+                        @Nullable String activeMessageId
+                ) {
+                    if (binding == null) {
+                        return;
+                    }
+                    binding.barTtsSpeaking.setVisibility(isSpeaking ? View.VISIBLE : View.GONE);
+                    if (messageAdapter != null) {
+                        messageAdapter.setSpeakingMessageId(isSpeaking ? activeMessageId : null);
+                    }
+                }
+
+                @Override
+                public void onTtsUnavailable(@NonNull String reasonMessage) {
+                    if (!isFinishing() && !isDestroyed()) {
+                        Toast.makeText(
+                                ConversationActivity.this,
+                                reasonMessage,
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
+                }
+            };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -123,6 +161,7 @@ public class ConversationActivity extends AppCompatActivity {
             redirectToLogin();
             return;
         }
+        viewModel.attachPendingTurnStore(new PendingTurnStore.SharedPrefsStore(this));
 
         StartedSessionResult started = readStartedSession(getIntent());
         if (started == null && !viewModel.isInitialized()) {
@@ -131,7 +170,10 @@ public class ConversationActivity extends AppCompatActivity {
             return;
         }
         if (started != null) {
-            viewModel.initializeFromStartedSession(started);
+            viewModel.initializeFromStartedSession(
+                    started,
+                    getString(R.string.pending_turn_recovered_message)
+            );
         }
 
         EdgeToEdge.enable(this);
@@ -145,8 +187,9 @@ public class ConversationActivity extends AppCompatActivity {
         });
 
         audioRecorder = new WavAudioRecorder(getCacheDir());
+        ttsManager = new SpeakWiseTtsManager(this, ttsListener);
 
-        messageAdapter = new ConversationMessageAdapter();
+        messageAdapter = new ConversationMessageAdapter(this::handleAiBubbleSpeakClicked);
         LinearLayoutManager layoutManager = new LinearLayoutManager(this);
         layoutManager.setStackFromEnd(true);
         binding.rvConversationMessages.setLayoutManager(layoutManager);
@@ -158,6 +201,10 @@ public class ConversationActivity extends AppCompatActivity {
 
     @Override
     protected void onStart() {
+        // Mark TTS active BEFORE super.onStart() so LiveData opening-question event can speak.
+        if (ttsManager != null) {
+            ttsManager.onActivityStarted();
+        }
         super.onStart();
         if (viewModel != null && !viewModel.isUserSignedIn()) {
             redirectToLogin();
@@ -167,7 +214,11 @@ public class ConversationActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
-        // Safely stop and discard an in-progress recording if the user backgrounds/leaves the screen
+        cancelCooldownTimer();
+        // Immediately stop TTS and discard queued speech so async init can never speak in background
+        if (ttsManager != null) {
+            ttsManager.onActivityStopped();
+        }
         if (audioRecorder != null && audioRecorder.isRecording()) {
             audioRecorder.cancelRecording();
             if (viewModel != null) {
@@ -178,6 +229,11 @@ public class ConversationActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        cancelCooldownTimer();
+        if (ttsManager != null) {
+            ttsManager.shutdown();
+            ttsManager = null;
+        }
         if (audioRecorder != null) {
             audioRecorder.release();
             audioRecorder = null;
@@ -187,6 +243,12 @@ public class ConversationActivity extends AppCompatActivity {
 
     private void setupListeners() {
         binding.btnBackConversation.setOnClickListener(v -> finish());
+
+        binding.btnStopTtsSpeaking.setOnClickListener(v -> {
+            if (ttsManager != null) {
+                ttsManager.stop();
+            }
+        });
 
         binding.frameMicDockPreview.setOnClickListener(v -> handleMicrophoneTap());
 
@@ -204,24 +266,53 @@ public class ConversationActivity extends AppCompatActivity {
             }
         });
 
-        binding.btnDismissDockError.setOnClickListener(v -> viewModel.dismissErrorAndCleanup());
+        binding.btnDismissDockError.setOnClickListener(v -> {
+            cancelCooldownTimer();
+            viewModel.dismissErrorAndCleanup();
+        });
 
         binding.btnDockErrorAction.setOnClickListener(v -> {
             ConversationViewModel.DockError err = viewModel.getDockErrorState().getValue();
             if (err == null) {
                 return;
             }
-            if (err.requiresAppSettings()) {
-                openAppSettings();
-            } else if (err.canRetryUpload()) {
-                viewModel.retryPendingUpload();
+            switch (err.getAction()) {
+                case OPEN_SETTINGS:
+                    openAppSettings();
+                    break;
+                case RETRY_UPLOAD:
+                    viewModel.retryPendingUpload();
+                    break;
+                case RETRY_TURN:
+                case CHECK_IN_FLIGHT_TURN:
+                    viewModel.retryPendingTurn();
+                    break;
+                case NONE:
+                default:
+                    break;
             }
         });
+    }
+
+    private void handleAiBubbleSpeakClicked(@NonNull ConversationMessage message) {
+        if (ttsManager == null) {
+            return;
+        }
+        String currentlySpeakingId = ttsManager.getActiveMessageId();
+        if (currentlySpeakingId != null && currentlySpeakingId.equals(message.getMessageId())) {
+            ttsManager.stop();
+        } else {
+            ttsManager.speak(message.getMessageId(), message.getText());
+        }
     }
 
     private void handleMicrophoneTap() {
         if (viewModel.isBusy() || (audioRecorder != null && audioRecorder.isRecording())) {
             return;
+        }
+        // Always silence TTS before starting AudioRecord so AI voice is not recorded
+        if (ttsManager != null) {
+            ttsManager.stop();
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED) {
@@ -256,12 +347,6 @@ public class ConversationActivity extends AppCompatActivity {
         });
 
         viewModel.getDockModeState().observe(this, this::renderDockMode);
-        viewModel.getHasTranscribedOnceState().observe(this, hasTranscribed -> {
-            ConversationViewModel.DockMode mode = viewModel.getDockModeState().getValue();
-            if (mode == ConversationViewModel.DockMode.IDLE) {
-                renderDockMode(ConversationViewModel.DockMode.IDLE);
-            }
-        });
 
         viewModel.getElapsedRecordingMsState().observe(this, elapsedMs -> {
             long safeMs = elapsedMs != null ? elapsedMs : 0L;
@@ -272,6 +357,16 @@ public class ConversationActivity extends AppCompatActivity {
         });
 
         viewModel.getDockErrorState().observe(this, this::renderDockError);
+
+        viewModel.getTtsSpeechEvent().observe(this, event -> {
+            if (event == null) {
+                return;
+            }
+            viewModel.consumeTtsSpeechEvent();
+            if (ttsManager != null) {
+                ttsManager.speak(event.getMessageId(), event.getText());
+            }
+        });
     }
 
     private void renderDockMode(@Nullable ConversationViewModel.DockMode mode) {
@@ -295,6 +390,15 @@ public class ConversationActivity extends AppCompatActivity {
                 binding.tvDockStatusSubtitle.setText(R.string.conversation_dock_uploading_subtitle);
                 break;
 
+            case WAITING_FOR_AI:
+                binding.layoutDockRecordingRow.setVisibility(View.GONE);
+                binding.layoutDockIdleRow.setVisibility(View.VISIBLE);
+                binding.progressDockUploading.setVisibility(View.VISIBLE);
+                binding.frameMicDockPreview.setVisibility(View.GONE);
+                binding.tvDockStatusTitle.setText(R.string.conversation_dock_thinking_title);
+                binding.tvDockStatusSubtitle.setText(R.string.conversation_dock_thinking_subtitle);
+                break;
+
             case IDLE:
             default:
                 binding.layoutDockRecordingRow.setVisibility(View.GONE);
@@ -303,20 +407,14 @@ public class ConversationActivity extends AppCompatActivity {
                 binding.frameMicDockPreview.setVisibility(View.VISIBLE);
                 binding.frameMicDockPreview.setEnabled(true);
                 binding.frameMicDockPreview.setAlpha(1.0f);
-                boolean transcribedOnce = Boolean.TRUE.equals(
-                        viewModel.getHasTranscribedOnceState().getValue()
-                );
-                binding.tvDockStatusTitle.setText(transcribedOnce
-                        ? R.string.conversation_dock_transcribed_title
-                        : R.string.conversation_dock_ready_title);
-                binding.tvDockStatusSubtitle.setText(transcribedOnce
-                        ? R.string.conversation_dock_transcribed_subtitle
-                        : R.string.conversation_dock_ready_subtitle);
+                binding.tvDockStatusTitle.setText(R.string.conversation_dock_ready_title);
+                binding.tvDockStatusSubtitle.setText(R.string.conversation_dock_ready_subtitle);
                 break;
         }
     }
 
     private void renderDockError(@Nullable ConversationViewModel.DockError error) {
+        cancelCooldownTimer();
         if (error == null) {
             binding.cardDockError.setVisibility(View.GONE);
             return;
@@ -324,14 +422,54 @@ public class ConversationActivity extends AppCompatActivity {
         binding.cardDockError.setVisibility(View.VISIBLE);
         binding.tvDockErrorMessage.setText(error.getMessage());
 
-        if (error.requiresAppSettings()) {
-            binding.btnDockErrorAction.setVisibility(View.VISIBLE);
-            binding.btnDockErrorAction.setText(R.string.btn_open_settings);
-        } else if (error.canRetryUpload()) {
-            binding.btnDockErrorAction.setVisibility(View.VISIBLE);
-            binding.btnDockErrorAction.setText(R.string.btn_retry_upload);
-        } else {
-            binding.btnDockErrorAction.setVisibility(View.GONE);
+        switch (error.getAction()) {
+            case OPEN_SETTINGS:
+                binding.btnDockErrorAction.setVisibility(View.VISIBLE);
+                binding.btnDockErrorAction.setEnabled(true);
+                binding.btnDockErrorAction.setText(R.string.btn_open_settings);
+                break;
+
+            case RETRY_UPLOAD:
+                binding.btnDockErrorAction.setVisibility(View.VISIBLE);
+                binding.btnDockErrorAction.setEnabled(true);
+                binding.btnDockErrorAction.setText(R.string.btn_retry_upload);
+                break;
+
+            case RETRY_TURN:
+                binding.btnDockErrorAction.setVisibility(View.VISIBLE);
+                binding.btnDockErrorAction.setEnabled(true);
+                binding.btnDockErrorAction.setText(R.string.btn_retry_ai_reply);
+                break;
+
+            case CHECK_IN_FLIGHT_TURN:
+                binding.btnDockErrorAction.setVisibility(View.VISIBLE);
+                if (error.getCooldownMs() > 0L) {
+                    binding.btnDockErrorAction.setEnabled(false);
+                    binding.btnDockErrorAction.setText(R.string.btn_wait_moment);
+                    cooldownUnlockRunnable = () -> {
+                        if (binding != null) {
+                            binding.btnDockErrorAction.setEnabled(true);
+                            binding.btnDockErrorAction.setText(R.string.btn_check_reply);
+                        }
+                    };
+                    uiHandler.postDelayed(cooldownUnlockRunnable, error.getCooldownMs());
+                } else {
+                    binding.btnDockErrorAction.setEnabled(true);
+                    binding.btnDockErrorAction.setText(R.string.btn_check_reply);
+                }
+                break;
+
+            case NONE:
+            default:
+                binding.btnDockErrorAction.setVisibility(View.GONE);
+                break;
+        }
+    }
+
+    private void cancelCooldownTimer() {
+        if (cooldownUnlockRunnable != null) {
+            uiHandler.removeCallbacks(cooldownUnlockRunnable);
+            cooldownUnlockRunnable = null;
         }
     }
 

@@ -1,5 +1,7 @@
 package com.talha.speakwiseai.data.remote.api;
 
+import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnRequestDto;
+import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.HealthResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionResponseDto;
@@ -16,7 +18,7 @@ import retrofit2.http.POST;
 import retrofit2.http.Part;
 
 /**
- * Retrofit contract for the SpeakWise AI FastAPI backend (Checkpoints 2B.1 – 2B.3).
+ * Retrofit contract for the SpeakWise AI FastAPI backend (Checkpoints 2B.1 – 2B.4).
  */
 public interface SpeakWiseApiService {
 
@@ -34,5 +36,10 @@ public interface SpeakWiseApiService {
     Call<TranscribeResponseDto> transcribeAudio(
             @Part("session_id") RequestBody sessionId,
             @Part MultipartBody.Part audioFile
+    );
+
+    @POST("api/v1/conversation/turn")
+    Call<ConversationTurnResponseDto> submitConversationTurn(
+            @Body ConversationTurnRequestDto request
     );
 }
