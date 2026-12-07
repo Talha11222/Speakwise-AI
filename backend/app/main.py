@@ -3,7 +3,7 @@ import logging
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.api.routes import conversation, health
+from app.api.routes import assessment, conversation, health
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -29,6 +29,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(conversation.router, prefix="/api/v1")
+    app.include_router(assessment.router, prefix="/api/v1")
     return app
 
 

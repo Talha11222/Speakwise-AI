@@ -82,6 +82,74 @@ class FakeDocumentReference:
     def update(self, updates: dict[str, Any]) -> None:
         self._store._update_doc(self.path, updates)
 
+    def delete(self) -> None:
+        self._store._delete_doc(self.path)
+
+
+class FakeQuery:
+    def __init__(
+        self,
+        store: "FakeTransactionalFirestore",
+        prefix: str,
+        order_field: Optional[str] = None,
+        start_after_value: Any = None,
+        limit_count: Optional[int] = None,
+    ) -> None:
+        self._store = store
+        self._prefix = prefix
+        self._order_field = order_field
+        self._start_after_value = start_after_value
+        self._limit_count = limit_count
+
+    def order_by(self, field_path: str) -> "FakeQuery":
+        return FakeQuery(
+            self._store,
+            self._prefix,
+            order_field=field_path,
+            start_after_value=self._start_after_value,
+            limit_count=self._limit_count,
+        )
+
+    def start_after(self, document_fields_or_snapshot: Any) -> "FakeQuery":
+        cursor_val = document_fields_or_snapshot
+        if isinstance(document_fields_or_snapshot, dict) and self._order_field:
+            cursor_val = document_fields_or_snapshot.get(self._order_field)
+        elif isinstance(document_fields_or_snapshot, (list, tuple)) and document_fields_or_snapshot:
+            cursor_val = document_fields_or_snapshot[0]
+        return FakeQuery(
+            self._store,
+            self._prefix,
+            order_field=self._order_field,
+            start_after_value=cursor_val,
+            limit_count=self._limit_count,
+        )
+
+    def limit(self, count: int) -> "FakeQuery":
+        return FakeQuery(
+            self._store,
+            self._prefix,
+            order_field=self._order_field,
+            start_after_value=self._start_after_value,
+            limit_count=count,
+        )
+
+    def stream(self) -> list[FakeDocumentSnapshot]:
+        snaps = self._store._stream_collection(self._prefix)
+        if self._order_field:
+            field = self._order_field
+            snaps = [
+                s for s in snaps if isinstance(s._data, dict) and field in s._data
+            ]
+            snaps.sort(key=lambda s: str((s._data or {}).get(field, "")))
+            if self._start_after_value is not None:
+                marker = str(self._start_after_value)
+                snaps = [
+                    s for s in snaps if str((s._data or {}).get(field, "")) > marker
+                ]
+        if self._limit_count is not None:
+            snaps = snaps[: max(0, self._limit_count)]
+        return snaps
+
 
 class FakeCollectionReference:
     def __init__(self, store: "FakeTransactionalFirestore", prefix: str) -> None:
@@ -90,6 +158,12 @@ class FakeCollectionReference:
 
     def document(self, doc_id: str) -> FakeDocumentReference:
         return FakeDocumentReference(self._store, f"{self._prefix}/{doc_id}")
+
+    def order_by(self, field_path: str) -> FakeQuery:
+        return FakeQuery(self._store, self._prefix, order_field=field_path)
+
+    def limit(self, count: int) -> FakeQuery:
+        return FakeQuery(self._store, self._prefix, limit_count=count)
 
     def stream(self) -> list[FakeDocumentSnapshot]:
         return self._store._stream_collection(self._prefix)
@@ -105,6 +179,9 @@ class FakeWriteBatch:
 
     def update(self, ref: FakeDocumentReference, updates: dict[str, Any]) -> None:
         self._ops.append(("update", ref.path, copy.deepcopy(updates)))
+
+    def delete(self, ref: FakeDocumentReference) -> None:
+        self._ops.append(("delete", ref.path, {}))
 
     def commit(self) -> None:
         self._store._apply_ops_atomically(self._ops)
@@ -162,6 +239,10 @@ class FakeTransaction:
     def update(self, ref: FakeDocumentReference, updates: dict[str, Any]) -> None:
         self._has_written = True
         self._write_ops.append(("update", ref.path, copy.deepcopy(updates)))
+
+    def delete(self, ref: FakeDocumentReference) -> None:
+        self._has_written = True
+        self._write_ops.append(("delete", ref.path, {}))
 
     def _commit(self) -> list[Any]:
         self._store._commit_transaction(
@@ -227,6 +308,11 @@ class FakeTransactionalFirestore:
             self._docs[path].update(copy.deepcopy(updates))
             self._versions[path] = self._versions.get(path, 0) + 1
 
+    def _delete_doc(self, path: str) -> None:
+        with self._lock:
+            self._docs.pop(path, None)
+            self._versions[path] = self._versions.get(path, 0) + 1
+
     def _apply_ops_atomically(
         self, ops: list[tuple[str, str, dict[str, Any]]]
     ) -> None:
@@ -238,6 +324,8 @@ class FakeTransactionalFirestore:
                     if path not in self._docs:
                         raise KeyError(f"Document '{path}' does not exist.")
                     self._docs[path].update(copy.deepcopy(payload))
+                elif kind == "delete":
+                    self._docs.pop(path, None)
                 self._versions[path] = self._versions.get(path, 0) + 1
 
     def _commit_transaction(

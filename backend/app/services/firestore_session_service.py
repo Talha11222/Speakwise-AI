@@ -14,7 +14,9 @@ from app.schemas.conversation import (
 COLLECTION_USERS = "users"
 COLLECTION_SESSIONS = "sessions"
 COLLECTION_TURNS = "turns"
+COLLECTION_REPORTS = "reports"
 COLLECTION_SESSION_OWNERS = "session_owners"
+COLLECTION_ASSESSMENT_JOB_QUEUE = "assessment_job_queue"
 OPENING_TURN_ID = "opening"
 
 

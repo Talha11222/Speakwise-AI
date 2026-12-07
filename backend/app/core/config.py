@@ -44,6 +44,18 @@ class Settings(BaseSettings):
     pending_turn_stale_seconds: int = Field(default=30, ge=5, le=300)
     max_context_turns: int = Field(default=12, ge=2, le=40)
 
+    # Assessment Foundation
+    assessment_lease_seconds: int = Field(default=60, ge=10, le=600)
+    assessment_pending_stale_seconds: int = Field(default=30, ge=5, le=300)
+    assessment_max_attempts: int = Field(default=3, ge=1, le=10)
+    assessment_schema_version: str = Field(default="1.0", min_length=1, max_length=32)
+    assessment_rubric_version: str = Field(
+        default="rubric-v1.0", min_length=1, max_length=64
+    )
+    assessment_pipeline_version: str = Field(
+        default="assessment-v0.1", min_length=1, max_length=64
+    )
+
     def resolve_firebase_credentials_path(self) -> Path:
         raw_path = Path(self.firebase_credentials_path)
         if raw_path.is_absolute():
