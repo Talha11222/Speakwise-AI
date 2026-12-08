@@ -13,6 +13,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.talha.speakwiseai.data.audio.WavAudioRecorder;
 import com.talha.speakwiseai.data.model.LearningTier;
 import com.talha.speakwiseai.data.model.UserProfile;
 import com.talha.speakwiseai.databinding.ActivityMainBinding;
@@ -46,6 +47,10 @@ public class MainActivity extends AppCompatActivity {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
+
+        if (savedInstanceState == null) {
+            WavAudioRecorder.cleanupOrphanedFiles(getCacheDir());
+        }
 
         profileViewModel = new ViewModelProvider(this).get(ProfileViewModel.class);
         if (!profileViewModel.isUserSignedIn()) {

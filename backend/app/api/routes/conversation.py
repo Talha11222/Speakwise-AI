@@ -1,4 +1,5 @@
-from typing import Annotated
+import logging
+from typing import Annotated, Optional
 
 from fastapi import (
     APIRouter,
@@ -24,7 +25,9 @@ from app.schemas.conversation import (
     TranscribeResponse,
     validate_safe_doc_id,
 )
+from app.services.audio_evidence_extractor import extract_turn_evidence
 from app.services.audio_validator import read_and_validate_wav_upload
+from app.services.firestore_evidence_service import FirestoreEvidenceService
 from app.services.firestore_session_service import (
     FirestoreSessionService,
     SessionClosedError,
@@ -41,6 +44,7 @@ from app.services.stt_service import GroqSpeechToTextService
 from app.services.topic_catalog import list_curated_topics, resolve_topic
 
 router = APIRouter(tags=["conversation"])
+logger = logging.getLogger(__name__)
 
 
 def get_session_service(
@@ -51,6 +55,12 @@ def get_session_service(
         db=db,
         pending_turn_stale_seconds=settings.pending_turn_stale_seconds,
     )
+
+
+def get_evidence_service(
+    db: Annotated[object, Depends(get_firestore_client)],
+) -> FirestoreEvidenceService:
+    return FirestoreEvidenceService(db=db)
 
 
 def get_stt_service(
@@ -157,10 +167,17 @@ async def transcribe_spoken_turn(
     current_user: Annotated[VerifiedUser, Depends(verify_firebase_token)],
     settings: Annotated[Settings, Depends(get_settings)],
     session_service: Annotated[FirestoreSessionService, Depends(get_session_service)],
+    evidence_service: Annotated[FirestoreEvidenceService, Depends(get_evidence_service)],
     stt_service: Annotated[GroqSpeechToTextService, Depends(get_stt_service)],
+    client_turn_id: Annotated[Optional[str], Form()] = None,
 ) -> TranscribeResponse:
     try:
         clean_session_id = validate_safe_doc_id(session_id, "session_id")
+        clean_turn_id = (
+            validate_safe_doc_id(client_turn_id, "client_turn_id")
+            if client_turn_id is not None and client_turn_id.strip()
+            else None
+        )
     except ValueError as exc:
         await audio_file.close()
         raise HTTPException(
@@ -188,6 +205,34 @@ async def transcribe_spoken_turn(
         wav_bytes=validated_audio.raw_bytes,
         fallback_duration_sec=validated_audio.duration_sec,
     )
+
+    # Supplementary evidence extraction & persistence when client_turn_id is provided.
+    # Never fails an otherwise successful transcription; logs safe metadata only.
+    if clean_turn_id is not None:
+        try:
+            evidence_doc = extract_turn_evidence(
+                session_id=clean_session_id,
+                turn_id=clean_turn_id,
+                uid=current_user.uid,
+                wav_bytes=validated_audio.raw_bytes,
+                transcript=stt_result.transcript,
+                duration_sec=stt_result.duration_sec,
+                words=stt_result.words,
+            )
+            evidence_service.save_turn_evidence(
+                verified_uid=current_user.uid,
+                session_id=clean_session_id,
+                client_turn_id=clean_turn_id,
+                evidence=evidence_doc,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Turn evidence extraction or persistence degraded for session=%s turn=%s error=%s",
+                clean_session_id,
+                clean_turn_id,
+                type(exc).__name__,
+            )
+
     return TranscribeResponse(
         session_id=clean_session_id,
         transcript=stt_result.transcript,

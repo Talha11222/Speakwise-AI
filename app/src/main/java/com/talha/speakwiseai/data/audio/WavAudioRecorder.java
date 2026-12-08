@@ -14,7 +14,9 @@ import androidx.annotation.RequiresPermission;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,6 +30,26 @@ public class WavAudioRecorder {
 
     public static final String CACHE_SUBDIR = "audio_recordings";
     private static final long TIMER_UPDATE_INTERVAL_MS = 200L;
+    private static final Set<String> IN_USE_FILE_NAMES = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Marks a temporary WAV file as actively in use (recording or pending upload) so
+     * startup/orphan cleanup will never delete it.
+     */
+    public static void markFileInUse(@Nullable File wavFile) {
+        if (wavFile != null && wavFile.getName() != null && !wavFile.getName().isEmpty()) {
+            IN_USE_FILE_NAMES.add(wavFile.getName());
+        }
+    }
+
+    /**
+     * Unmarks a temporary WAV file after recording/upload finishes or is discarded.
+     */
+    public static void unmarkFileInUse(@Nullable File wavFile) {
+        if (wavFile != null && wavFile.getName() != null) {
+            IN_USE_FILE_NAMES.remove(wavFile.getName());
+        }
+    }
 
     public interface RecordingListener {
         void onRecordingStarted();
@@ -121,8 +143,8 @@ public class WavAudioRecorder {
     }
 
     /**
-     * Cleans up any orphaned temporary WAV files inside the app cache subdirectory.
-     * Should only be called when no upload is active.
+     * Cleans up any orphaned temporary WAV files inside the app cache subdirectory,
+     * safely skipping any file currently marked as active (recording or pending upload).
      */
     public static void cleanupOrphanedFiles(@NonNull File cacheDir) {
         File dir = new File(cacheDir, CACHE_SUBDIR);
@@ -134,7 +156,10 @@ public class WavAudioRecorder {
             return;
         }
         for (File f : files) {
-            if (f != null && f.isFile() && f.getName().endsWith(".wav")) {
+            if (f != null
+                    && f.isFile()
+                    && f.getName().endsWith(".wav")
+                    && !IN_USE_FILE_NAMES.contains(f.getName())) {
                 WavAudioHelper.deleteQuietly(f);
             }
         }
@@ -147,6 +172,7 @@ public class WavAudioRecorder {
         File outputFile = null;
         long totalPcmBytes = 0L;
         boolean reachedMaxLimit = false;
+        boolean handedOff = false;
 
         try {
             if (!recordingsDir.exists() && !recordingsDir.mkdirs()) {
@@ -179,6 +205,7 @@ public class WavAudioRecorder {
             }
 
             outputFile = new File(recordingsDir, "turn_" + UUID.randomUUID() + ".wav");
+            markFileInUse(outputFile);
             wavRaf = new RandomAccessFile(outputFile, "rw");
             wavRaf.setLength(0L);
             // Write 44-byte placeholder header; patched with exact byte count on completion
@@ -253,6 +280,7 @@ public class WavAudioRecorder {
                 return;
             }
 
+            handedOff = true;
             postCompleted(listener, outputFile, validation.getDurationSec(), reachedMaxLimit);
         } catch (SecurityException e) {
             WavAudioHelper.deleteQuietly(outputFile);
@@ -280,6 +308,9 @@ public class WavAudioRecorder {
                 }
             }
             recording.set(false);
+            if (!handedOff || released.get()) {
+                unmarkFileInUse(outputFile);
+            }
         }
     }
 

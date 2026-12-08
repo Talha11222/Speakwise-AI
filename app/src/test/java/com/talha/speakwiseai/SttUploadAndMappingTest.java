@@ -140,10 +140,43 @@ public class SttUploadAndMappingTest {
         String rawBody = recorded.getBody().readUtf8();
         assertTrue(rawBody.contains("name=\"session_id\""));
         assertTrue(rawBody.contains("sess_12345"));
+        assertFalse(rawBody.contains("name=\"client_turn_id\""));
         assertTrue(rawBody.contains("name=\"audio_file\"; filename=\"utterance.wav\""));
         assertTrue(rawBody.contains("Content-Type: audio/wav"));
         assertTrue(rawBody.contains("RIFF"));
         assertTrue(rawBody.contains("WAVE"));
+    }
+
+    @Test
+    public void transcribeAudio_includesClientTurnIdPartWhenSupplied() throws Exception {
+        mockWebServer.enqueue(new MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "application/json")
+                .setBody(VALID_STT_JSON));
+
+        SpeakWiseApiService service = ApiClient.createService(
+                mockWebServer.url("/").toString(),
+                new FirebaseAuthInterceptor(forceRefresh -> "test-stt-jwt-token"),
+                false
+        );
+        ConversationRepository repo = new ConversationRepository(service);
+        File wavFile = createValidWav("turn_with_id.wav", 32_000L);
+
+        Outcome outcome = new Outcome();
+        repo.transcribeAudio("sess_12345", "turn_stable_xyz", wavFile, outcome.callback());
+        outcome.await();
+
+        assertNull(outcome.error.get());
+        assertNotNull(outcome.success.get());
+
+        RecordedRequest recorded = mockWebServer.takeRequest(2, TimeUnit.SECONDS);
+        assertNotNull(recorded);
+        String rawBody = recorded.getBody().readUtf8();
+        assertTrue(rawBody.contains("name=\"session_id\""));
+        assertTrue(rawBody.contains("sess_12345"));
+        assertTrue(rawBody.contains("name=\"client_turn_id\""));
+        assertTrue(rawBody.contains("turn_stable_xyz"));
+        assertTrue(rawBody.contains("name=\"audio_file\"; filename=\"utterance.wav\""));
     }
 
     @Test

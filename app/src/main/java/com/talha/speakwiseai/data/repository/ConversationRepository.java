@@ -283,12 +283,26 @@ public class ConversationRepository {
     }
 
     /**
+     * Backward-compatible overload without {@code clientTurnId}.
+     */
+    public void transcribeAudio(
+            @NonNull String sessionId,
+            @NonNull File wavFile,
+            @NonNull TranscribeCallback callback
+    ) {
+        transcribeAudio(sessionId, null, wavFile, callback);
+    }
+
+    /**
      * Validates a recorded WAV file and uploads it as `multipart/form-data` to
-     * `POST /api/v1/stt/transcribe`. The caller must keep {@code wavFile} intact until
+     * `POST /api/v1/stt/transcribe`, optionally attaching a stable {@code clientTurnId}
+     * so backend audio evidence is keyed to the same turn ID later committed via
+     * `/api/v1/conversation/turn`. The caller must keep {@code wavFile} intact until
      * {@code callback} finishes so OkHttp's single 401 auth retry can re-read the file if needed.
      */
     public void transcribeAudio(
             @NonNull String sessionId,
+            @Nullable String clientTurnId,
             @NonNull File wavFile,
             @NonNull TranscribeCallback callback
     ) {
@@ -309,6 +323,9 @@ public class ConversationRepository {
         MediaType audioWav = MediaType.parse("audio/wav");
 
         RequestBody sessionIdBody = RequestBody.create(cleanSessionId, textPlain);
+        RequestBody clientTurnIdBody = (clientTurnId != null && !clientTurnId.trim().isEmpty())
+                ? RequestBody.create(clientTurnId.trim(), textPlain)
+                : null;
         RequestBody audioFileBody = RequestBody.create(wavFile, audioWav);
         MultipartBody.Part audioPart = MultipartBody.Part.createFormData(
                 "audio_file",
@@ -316,7 +333,7 @@ public class ConversationRepository {
                 audioFileBody
         );
 
-        apiService.transcribeAudio(sessionIdBody, audioPart)
+        apiService.transcribeAudio(sessionIdBody, clientTurnIdBody, audioPart)
                 .enqueue(new Callback<TranscribeResponseDto>() {
                     @Override
                     public void onResponse(

@@ -1,5 +1,7 @@
 package com.talha.speakwiseai.data.remote.api;
 
+import androidx.annotation.Nullable;
+
 import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.EndSessionResponseDto;
@@ -37,6 +39,7 @@ public interface SpeakWiseApiService {
     @POST("api/v1/stt/transcribe")
     Call<TranscribeResponseDto> transcribeAudio(
             @Part("session_id") RequestBody sessionId,
+            @Part("client_turn_id") @Nullable RequestBody clientTurnId,
             @Part MultipartBody.Part audioFile
     );
 

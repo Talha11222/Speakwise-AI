@@ -10,7 +10,12 @@ from app.schemas.assessment import (
     AssessmentTriggerResponse,
 )
 from app.schemas.conversation import validate_safe_doc_id
-from app.services.assessment_job_manager import AssessmentJobManager
+from app.services.assessment_job_manager import (
+    AssessmentJobManager,
+    AssessmentRunner,
+    DeferredJobDispatcher,
+)
+from app.services.assessment_pipeline_runner import AssessmentPipelineRunner
 from app.services.firestore_assessment_service import (
     AssessmentLeaseConflictError,
     AssessmentMaxAttemptsExceededError,
@@ -22,10 +27,12 @@ from app.services.firestore_assessment_service import (
     report_dict_to_report_schema,
     report_dict_to_status_schema,
 )
+from app.services.firestore_evidence_service import FirestoreEvidenceService
 from app.services.firestore_session_service import (
     SessionNotFoundError,
     SessionOwnershipError,
 )
+from app.services.fluency_evaluator import FluencyEvaluator
 
 router = APIRouter(tags=["assessment"])
 
@@ -37,13 +44,41 @@ def get_assessment_service(
     return FirestoreAssessmentService.from_settings(db=db, settings=settings)
 
 
+def get_evidence_service(
+    db: Annotated[object, Depends(get_firestore_client)],
+) -> FirestoreEvidenceService:
+    return FirestoreEvidenceService(db=db)
+
+
+def get_fluency_evaluator(
+    evidence_service: Annotated[
+        FirestoreEvidenceService, Depends(get_evidence_service)
+    ],
+) -> FluencyEvaluator:
+    return FluencyEvaluator(evidence_service=evidence_service)
+
+
+def get_assessment_runner(
+    fluency_evaluator: Annotated[
+        FluencyEvaluator, Depends(get_fluency_evaluator)
+    ],
+) -> AssessmentRunner:
+    return AssessmentPipelineRunner(fluency_evaluator=fluency_evaluator)
+
+
 def get_assessment_job_manager(
     assessment_service: Annotated[
         FirestoreAssessmentService, Depends(get_assessment_service)
     ],
+    runner: Annotated[AssessmentRunner, Depends(get_assessment_runner)],
 ) -> AssessmentJobManager:
-    # Default runner=None with DeferredJobDispatcher until real evaluators arrive (3.3–3.6).
-    return AssessmentJobManager(assessment_service=assessment_service)
+    # Keeps DeferredJobDispatcher intentionally: HTTP trigger durably queues PENDING
+    # jobs until an explicit worker/scheduler invokes execute_job() or recover_stale_jobs().
+    return AssessmentJobManager(
+        assessment_service=assessment_service,
+        runner=runner,
+        dispatcher=DeferredJobDispatcher(),
+    )
 
 
 def _validate_session_id_or_422(session_id: str) -> str:

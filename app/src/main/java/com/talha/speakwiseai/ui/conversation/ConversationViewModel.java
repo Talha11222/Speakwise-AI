@@ -7,6 +7,7 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
 import com.talha.speakwiseai.data.audio.WavAudioHelper;
+import com.talha.speakwiseai.data.audio.WavAudioRecorder;
 import com.talha.speakwiseai.data.local.PendingTurnStore;
 import com.talha.speakwiseai.data.model.ConversationMessage;
 import com.talha.speakwiseai.data.model.ConversationSession;
@@ -131,6 +132,8 @@ public class ConversationViewModel extends ViewModel {
     @Nullable
     private File pendingWavFile;
     @Nullable
+    private String pendingUploadClientTurnId;
+    @Nullable
     private PendingTurn pendingTurn;
     private boolean uploadInFlight = false;
     private boolean turnInFlight = false;
@@ -171,6 +174,21 @@ public class ConversationViewModel extends ViewModel {
 
     public boolean hasPendingTurn() {
         return pendingTurn != null;
+    }
+
+    @Nullable
+    public PendingTurn getPendingTurn() {
+        return pendingTurn;
+    }
+
+    @Nullable
+    public String getPendingUploadClientTurnId() {
+        return pendingUploadClientTurnId;
+    }
+
+    @NonNull
+    public static String generateClientTurnId() {
+        return "turn_" + UUID.randomUUID();
     }
 
     /**
@@ -528,26 +546,32 @@ public class ConversationViewModel extends ViewModel {
     }
 
     /**
-     * Uploads a validated WAV file to `/api/v1/stt/transcribe`, then chains directly into
-     * idempotent `/api/v1/conversation/turn` submission.
+     * Generates a stable {@code clientTurnId} before uploading a validated WAV file to
+     * `/api/v1/stt/transcribe`, then chains directly into idempotent `/api/v1/conversation/turn`
+     * submission using the exact same {@code clientTurnId}.
      */
     public void uploadRecordedAudio(@NonNull File wavFile) {
         if (isSessionCompleted() || uploadInFlight || turnInFlight || endInFlight) {
+            WavAudioRecorder.unmarkFileInUse(wavFile);
             WavAudioHelper.deleteQuietly(wavFile);
             return;
         }
         ConversationSession session = sessionState.getValue();
         if (session == null || !session.isActive()) {
+            WavAudioRecorder.unmarkFileInUse(wavFile);
             WavAudioHelper.deleteQuietly(wavFile);
             onRecordingFailed("Active session is unavailable. Please reopen the topic.");
             return;
         }
 
         if (pendingWavFile != null && !pendingWavFile.equals(wavFile)) {
+            WavAudioRecorder.unmarkFileInUse(pendingWavFile);
             WavAudioHelper.deleteQuietly(pendingWavFile);
         }
         pendingWavFile = wavFile;
-        executeTranscriptionUpload(session.getSessionId(), wavFile);
+        WavAudioRecorder.markFileInUse(wavFile);
+        pendingUploadClientTurnId = generateClientTurnId();
+        executeTranscriptionUpload(session.getSessionId(), pendingUploadClientTurnId, wavFile);
     }
 
     public void retryPendingUpload() {
@@ -556,6 +580,7 @@ public class ConversationViewModel extends ViewModel {
         }
         ConversationSession session = sessionState.getValue();
         if (session == null || !session.isActive() || pendingWavFile == null || !pendingWavFile.exists()) {
+            pendingUploadClientTurnId = null;
             dockErrorState.setValue(new DockError(
                     "The previous recording is no longer available. Please record again.",
                     DockErrorAction.NONE,
@@ -563,7 +588,10 @@ public class ConversationViewModel extends ViewModel {
             ));
             return;
         }
-        executeTranscriptionUpload(session.getSessionId(), pendingWavFile);
+        if (pendingUploadClientTurnId == null || pendingUploadClientTurnId.trim().isEmpty()) {
+            pendingUploadClientTurnId = generateClientTurnId();
+        }
+        executeTranscriptionUpload(session.getSessionId(), pendingUploadClientTurnId, pendingWavFile);
     }
 
     public void retryPendingTurn() {
@@ -664,7 +692,11 @@ public class ConversationViewModel extends ViewModel {
         }
     }
 
-    private void executeTranscriptionUpload(@NonNull String sessionId, @NonNull File wavFile) {
+    private void executeTranscriptionUpload(
+            @NonNull String sessionId,
+            @NonNull String clientTurnId,
+            @NonNull File wavFile
+    ) {
         uploadInFlight = true;
         dockErrorState.setValue(null);
         elapsedRecordingMsState.setValue(0L);
@@ -672,33 +704,41 @@ public class ConversationViewModel extends ViewModel {
 
         conversationRepository.transcribeAudio(
                 sessionId,
+                clientTurnId,
                 wavFile,
                 new ConversationRepository.TranscribeCallback() {
                     @Override
                     public void onSuccess(@NonNull TranscriptionResult result) {
                         uploadInFlight = false;
                         // Upload finished; safe to delete temporary WAV file now
+                        WavAudioRecorder.unmarkFileInUse(wavFile);
                         WavAudioHelper.deleteQuietly(wavFile);
                         if (wavFile.equals(pendingWavFile)) {
                             pendingWavFile = null;
+                            pendingUploadClientTurnId = null;
                         }
                         if (cleared || isSessionCompleted()) {
                             return;
                         }
-                        beginTurnAfterTranscription(sessionId, result);
+                        beginTurnAfterTranscription(sessionId, clientTurnId, result);
                     }
 
                     @Override
                     public void onError(@NonNull String errorMessage) {
                         uploadInFlight = false;
                         if (cleared) {
+                            WavAudioRecorder.unmarkFileInUse(wavFile);
                             WavAudioHelper.deleteQuietly(wavFile);
                             if (wavFile.equals(pendingWavFile)) {
                                 pendingWavFile = null;
+                                pendingUploadClientTurnId = null;
                             }
                             return;
                         }
                         boolean retryableFileExists = wavFile.exists() && wavFile.length() > 0;
+                        if (!retryableFileExists) {
+                            pendingUploadClientTurnId = null;
+                        }
                         dockModeState.postValue(DockMode.IDLE);
                         dockErrorState.postValue(new DockError(
                                 errorMessage,
@@ -712,9 +752,9 @@ public class ConversationViewModel extends ViewModel {
 
     private void beginTurnAfterTranscription(
             @NonNull String sessionId,
+            @NonNull String clientTurnId,
             @NonNull TranscriptionResult sttResult
     ) {
-        String clientTurnId = "turn_" + UUID.randomUUID();
         PendingTurn turn = new PendingTurn(
                 sessionId,
                 clientTurnId,
@@ -905,9 +945,11 @@ public class ConversationViewModel extends ViewModel {
 
     private void deletePendingWavFile() {
         if (pendingWavFile != null) {
+            WavAudioRecorder.unmarkFileInUse(pendingWavFile);
             WavAudioHelper.deleteQuietly(pendingWavFile);
             pendingWavFile = null;
         }
+        pendingUploadClientTurnId = null;
     }
 
     private void clearPendingTurn() {
