@@ -171,4 +171,28 @@
     <string name="btn_logout">Log Out</string>
     <string name="btn_retry">Retry</string>
     <string name="profile_saved_toast">Profile saved successfully.</string>
+
+    <!-- Mission 3.5.4 Speaking Assessment Report -->
+    <string name="btn_view_assessment">View Assessment</string>
+    <string name="assessment_screen_title">Speaking Assessment</string>
+    <string name="assessment_btn_back">Back</string>
+    <string name="assessment_btn_refresh">Refresh</string>
+    <string name="assessment_btn_refresh_status">Refresh Status</string>
+    <string name="assessment_btn_generate">Generate Assessment</string>
+    <string name="assessment_btn_retry">Retry Assessment</string>
+    <string name="assessment_btn_back_to_session">Back to Session</string>
+    <string name="assessment_not_assessed_title">No Assessment Generated Yet</string>
+    <string name="assessment_not_assessed_body">Generate a speaking assessment for this completed session to review your Fluency and Grammar feedback.</string>
+    <string name="assessment_in_progress_subtitle">Your completed speaking turns are being evaluated. This screen updates automatically while open.</string>
+    <string name="assessment_polling_paused_subtitle">Automatic updates paused. Tap Refresh Status to check the latest progress.</string>
+    <string name="assessment_summary_overline">SESSION SUMMARY</string>
+    <string name="assessment_turns_evaluated_format">%1$d spoken turns evaluated</string>
+    <string name="assessment_dimension_fluency_title">Fluency</string>
+    <string name="assessment_dimension_grammar_title">Grammar</string>
+    <string name="assessment_strengths_label">Strengths</string>
+    <string name="assessment_improvements_label">Areas to Improve</string>
+    <string name="assessment_scope_notice">Scope Notice: Pronunciation evaluation and overall speaking score or learning-tier aggregation are not yet available in this assessment version.</string>
+    <string name="assessment_failed_title">Assessment Could Not Complete</string>
+    <string name="assessment_error_title">Unable to Load Assessment</string>
+    <string name="assessment_unavailable_default">This dimension is currently unavailable for this session.</string>
 </resources>

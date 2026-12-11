@@ -2,6 +2,9 @@ package com.talha.speakwiseai.data.remote.api;
 
 import androidx.annotation.Nullable;
 
+import com.talha.speakwiseai.data.remote.api.dto.AssessmentReportResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.AssessmentStatusResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.AssessmentTriggerResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.EndSessionResponseDto;
@@ -50,4 +53,19 @@ public interface SpeakWiseApiService {
 
     @POST("api/v1/conversation/session/{sessionId}/end")
     Call<EndSessionResponseDto> endSession(@Path("sessionId") String sessionId);
+
+    @POST("api/v1/assessment/session/{sessionId}")
+    Call<AssessmentTriggerResponseDto> requestSessionAssessment(
+            @Path("sessionId") String sessionId
+    );
+
+    @GET("api/v1/assessment/session/{sessionId}/status")
+    Call<AssessmentStatusResponseDto> getAssessmentStatus(
+            @Path("sessionId") String sessionId
+    );
+
+    @GET("api/v1/assessment/session/{sessionId}")
+    Call<AssessmentReportResponseDto> getAssessmentReport(
+            @Path("sessionId") String sessionId
+    );
 }

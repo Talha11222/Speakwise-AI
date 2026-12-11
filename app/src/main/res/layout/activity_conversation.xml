@@ -384,6 +384,14 @@
                 android:layout_marginTop="2dp"
                 android:text="@string/conversation_dock_completed_subtitle"
                 android:textSize="12.5sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnViewAssessment"
+                style="@style/Widget.SpeakWise.Button.Primary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:text="@string/btn_view_assessment" />
         </LinearLayout>
     </LinearLayout>
 

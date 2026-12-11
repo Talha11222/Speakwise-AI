@@ -37,6 +37,8 @@ import com.talha.speakwiseai.data.model.ConversationSession;
 import com.talha.speakwiseai.data.model.LoadedSessionResult;
 import com.talha.speakwiseai.data.model.StartedSessionResult;
 import com.talha.speakwiseai.databinding.ActivityConversationBinding;
+import com.talha.speakwiseai.ui.assessment.AssessmentReportActivity;
+import com.talha.speakwiseai.ui.assessment.AssessmentReportFormatter;
 import com.talha.speakwiseai.ui.auth.LoginActivity;
 
 import java.io.File;
@@ -261,6 +263,7 @@ public class ConversationActivity extends AppCompatActivity {
     private void setupListeners() {
         binding.btnBackConversation.setOnClickListener(v -> finish());
         binding.btnEndSession.setOnClickListener(v -> handleEndSessionTap());
+        binding.btnViewAssessment.setOnClickListener(v -> handleViewAssessmentTap());
 
         binding.btnStopTtsSpeaking.setOnClickListener(v -> {
             if (ttsManager != null) {
@@ -316,6 +319,23 @@ public class ConversationActivity extends AppCompatActivity {
                     break;
             }
         });
+    }
+
+    private void handleViewAssessmentTap() {
+        ConversationSession session = viewModel != null
+                ? viewModel.getSessionState().getValue()
+                : null;
+        if (!AssessmentReportFormatter.canLaunchAssessment(session) || session == null) {
+            return;
+        }
+        if (ttsManager != null) {
+            ttsManager.stop();
+        }
+        startActivity(AssessmentReportActivity.createIntent(
+                this,
+                session.getSessionId(),
+                session.getTopicTitle()
+        ));
     }
 
     private void handleEndSessionTap() {

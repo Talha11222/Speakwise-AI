@@ -1,6 +1,8 @@
-from typing import Annotated
+from functools import lru_cache
+import logging
+from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 
 from app.core.config import Settings, get_settings
 from app.core.security import VerifiedUser, get_firestore_client, verify_firebase_token
@@ -10,10 +12,11 @@ from app.schemas.assessment import (
     AssessmentTriggerResponse,
 )
 from app.schemas.conversation import validate_safe_doc_id
+from app.services.assessment_dispatcher import SingleWorkerAssessmentDispatcher
 from app.services.assessment_job_manager import (
     AssessmentJobManager,
     AssessmentRunner,
-    DeferredJobDispatcher,
+    JobDispatcher,
 )
 from app.services.assessment_pipeline_runner import AssessmentPipelineRunner
 from app.services.firestore_assessment_service import (
@@ -33,7 +36,14 @@ from app.services.firestore_session_service import (
     SessionOwnershipError,
 )
 from app.services.fluency_evaluator import FluencyEvaluator
+from app.services.gector_grammar_backend import GectorGrammarBackend
+from app.services.grammar_evaluator import GrammarCorrectionProvider, GrammarEvaluator
+from app.services.grammar_provider_adapter import (
+    GrammarProviderAdapter,
+    UnconfiguredGrammarProvider,
+)
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["assessment"])
 
 
@@ -58,12 +68,106 @@ def get_fluency_evaluator(
     return FluencyEvaluator(evidence_service=evidence_service)
 
 
+@lru_cache(maxsize=4)
+def _get_cached_gector_provider(
+    *,
+    model_id: str,
+    model_path: str,
+    vocab_path: str,
+    local_files_only: bool,
+    max_iterations: int,
+    timeout_seconds: float,
+    provider_version: str = "",
+) -> GrammarProviderAdapter:
+    """
+    Returns a process-shared lazy GECToR provider instance so model weights are
+    loaded at most once across turns and never duplicated per request.
+    """
+    resolved_version = (
+        provider_version.strip()[:64]
+        if (provider_version.strip() and provider_version.strip().lower() != "none")
+        else model_id.split("/")[-1][:64]
+    )
+    backend = GectorGrammarBackend(
+        model_id=resolved_version if model_path else model_id,
+        model_path=model_path or None,
+        vocab_path=vocab_path or None,
+        local_files_only=local_files_only,
+        max_iterations=max_iterations,
+    )
+    return GrammarProviderAdapter(
+        backend=backend,
+        provider_name="gector",
+        provider_version=resolved_version,
+        timeout_seconds=timeout_seconds,
+    )
+
+
+def get_grammar_provider(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GrammarCorrectionProvider:
+    if not settings.grammar_provider_enabled:
+        return UnconfiguredGrammarProvider()
+
+    if settings.grammar_provider_name.strip().lower() == "gector":
+        return _get_cached_gector_provider(
+            model_id=settings.gector_model_id,
+            model_path=settings.gector_model_path,
+            vocab_path=settings.gector_vocab_path,
+            local_files_only=settings.gector_local_files_only,
+            max_iterations=settings.gector_max_iterations,
+            timeout_seconds=settings.grammar_provider_timeout_seconds,
+            provider_version=settings.grammar_provider_version,
+        )
+
+    return UnconfiguredGrammarProvider()
+
+
+def get_grammar_evaluator(
+    settings: Annotated[Settings, Depends(get_settings)],
+    evidence_service: Annotated[
+        FirestoreEvidenceService, Depends(get_evidence_service)
+    ],
+    grammar_provider: Annotated[
+        GrammarCorrectionProvider, Depends(get_grammar_provider)
+    ],
+) -> GrammarEvaluator:
+    return GrammarEvaluator.from_settings(
+        settings=settings,
+        provider=grammar_provider,
+        evidence_service=evidence_service,
+        isolate_provider_errors=True,
+    )
+
+
 def get_assessment_runner(
     fluency_evaluator: Annotated[
         FluencyEvaluator, Depends(get_fluency_evaluator)
     ],
+    grammar_evaluator: Annotated[
+        Optional[GrammarEvaluator], Depends(get_grammar_evaluator)
+    ] = None,
+    evidence_service: Annotated[
+        Optional[FirestoreEvidenceService], Depends(get_evidence_service)
+    ] = None,
 ) -> AssessmentRunner:
-    return AssessmentPipelineRunner(fluency_evaluator=fluency_evaluator)
+    return AssessmentPipelineRunner(
+        fluency_evaluator=fluency_evaluator,
+        grammar_evaluator=grammar_evaluator,
+        evidence_service=evidence_service,
+    )
+
+
+def get_assessment_dispatcher(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SingleWorkerAssessmentDispatcher:
+    app_dispatcher = getattr(request.app.state, "assessment_dispatcher", None)
+    if isinstance(app_dispatcher, SingleWorkerAssessmentDispatcher):
+        return app_dispatcher
+    return SingleWorkerAssessmentDispatcher(
+        max_queue_size=settings.assessment_queue_capacity
+    )
 
 
 def get_assessment_job_manager(
@@ -71,14 +175,72 @@ def get_assessment_job_manager(
         FirestoreAssessmentService, Depends(get_assessment_service)
     ],
     runner: Annotated[AssessmentRunner, Depends(get_assessment_runner)],
+    dispatcher: Annotated[
+        Optional[JobDispatcher], Depends(get_assessment_dispatcher)
+    ] = None,
 ) -> AssessmentJobManager:
-    # Keeps DeferredJobDispatcher intentionally: HTTP trigger durably queues PENDING
-    # jobs until an explicit worker/scheduler invokes execute_job() or recover_stale_jobs().
+    resolved_dispatcher: JobDispatcher = (
+        dispatcher if dispatcher is not None else SingleWorkerAssessmentDispatcher()
+    )
     return AssessmentJobManager(
         assessment_service=assessment_service,
         runner=runner,
-        dispatcher=DeferredJobDispatcher(),
+        dispatcher=resolved_dispatcher,
     )
+
+
+def run_startup_assessment_recovery(
+    job_manager: AssessmentJobManager,
+    *,
+    batch_size: int = 25,
+    max_pages: int = 20,
+) -> dict[str, int]:
+    """
+    Bounded startup recovery sweeping durable PENDING and expired PROCESSING
+    assessment jobs without stealing actively leased jobs.
+    """
+    totals = {
+        "pages": 0,
+        "scanned": 0,
+        "discovered": 0,
+        "eligible_pending": 0,
+        "eligible_expired_processing": 0,
+        "failed_max_attempts": 0,
+        "cleaned_terminal": 0,
+        "dispatched": 0,
+        "skipped_invalid": 0,
+    }
+    cursor: Optional[str] = None
+    for _ in range(max_pages):
+        batch = job_manager.recover_stale_jobs(
+            batch_size=batch_size,
+            cursor=cursor,
+            include_fresh_pending=True,
+        )
+        totals["pages"] += 1
+        totals["scanned"] += batch.scanned_count
+        totals["discovered"] += batch.discovered_count
+        totals["eligible_pending"] += batch.eligible_pending_count
+        totals["eligible_expired_processing"] += batch.eligible_expired_processing_count
+        totals["failed_max_attempts"] += batch.failed_max_attempts_count
+        totals["cleaned_terminal"] += batch.cleaned_terminal_count
+        totals["dispatched"] += batch.dispatched_count
+        totals["skipped_invalid"] += batch.skipped_invalid_count
+        if not batch.has_more or not batch.next_cursor:
+            break
+        cursor = batch.next_cursor
+
+    logger.info(
+        "Assessment startup recovery completed: scanned=%d discovered=%d pending=%d "
+        "expired_processing=%d dispatched=%d failed_max_attempts=%d",
+        totals["scanned"],
+        totals["discovered"],
+        totals["eligible_pending"],
+        totals["eligible_expired_processing"],
+        totals["dispatched"],
+        totals["failed_max_attempts"],
+    )
+    return totals
 
 
 def _validate_session_id_or_422(session_id: str) -> str:
