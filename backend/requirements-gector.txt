@@ -1,0 +1,38 @@
+# Optional CPU-only dependencies for the academic GECToR grammar provider (Mission 3.4.7A).
+#
+# IMPORTANT — Dependency Isolation:
+# - DO NOT add these dependencies to `backend/requirements.txt`.
+# - The default FastAPI backend runs cleanly without PyTorch, Transformers, or GECToR.
+#
+# Verified Runtime Requirements:
+# - Python 3.12 (64-bit AMD64, tested on Python 3.12.10 / Windows 11).
+#
+# Reproducible Single-Command CPU Installation (into an optional/dev environment):
+#   pip install -r backend/requirements-gector.txt
+#
+# Cached Local Model & Vocabulary Paths (defaults used when GECTOR_LOCAL_FILES_ONLY=true):
+# - Default model directory: benchmarks/grammar_baseline/models/gector-roberta-base-5k
+# - Default vocab file:      benchmarks/grammar_baseline/models/verb-form-vocab.txt
+#
+# Environment Variables to Enable Local CPU GECToR in backend/.env:
+#   GRAMMAR_PROVIDER_ENABLED=true
+#   GRAMMAR_PROVIDER_NAME=gector
+#   GRAMMAR_PROVIDER_TIMEOUT_SECONDS=15.0
+#   GECTOR_MODEL_ID=gotutiyan/gector-roberta-base-5k
+#   GECTOR_LOCAL_FILES_ONLY=true
+#   # Optional overrides if stored outside the default benchmark cache:
+#   # GECTOR_MODEL_PATH=/path/to/gector-roberta-base-5k
+#   # GECTOR_VOCAB_PATH=/path/to/verb-form-vocab.txt
+#
+# License Notice:
+# - gotutiyan/gector code: MIT License
+# - gotutiyan/gector-roberta-base-5k weights: Non-Commercial Purposes Only (academic prototype only)
+
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+transformers==4.51.3
+huggingface-hub==0.36.2
+tokenizers==0.21.4
+safetensors==0.8.0
+accelerate==1.16.0
+gector @ git+https://github.com/gotutiyan/gector@a4a342ed7c4733a34263443b605b7edffbef7099

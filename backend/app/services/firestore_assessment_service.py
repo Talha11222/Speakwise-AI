@@ -681,9 +681,13 @@ class FirestoreAssessmentService:
         worker_id: str,
         expected_attempt: int,
         progress_stage: Optional[AssessmentProgressStage] = None,
+        partial_dimension_results: Optional[dict[str, Any]] = None,
+        partial_model_versions: Optional[dict[str, str]] = None,
     ) -> dict[str, Any]:
         """
-        Transactionally extends `leaseExpiresAt` for the current active lease owner.
+        Transactionally extends `leaseExpiresAt` for the current active lease owner,
+        optionally checkpointing independently completed dimension results and model
+        versions under the same lease/attempt fencing token.
         Fenced by `status == "PROCESSING"`, `leaseOwner == worker_id`,
         `attemptCount == expected_attempt`, and `leaseExpiresAt > now_ms`.
         """
@@ -694,6 +698,14 @@ class FirestoreAssessmentService:
             raise ValueError(
                 f"Invalid progress_stage '{progress_stage}' for active lease renewal."
             )
+        if partial_dimension_results is not None and not isinstance(
+            partial_dimension_results, dict
+        ):
+            raise ValueError("partial_dimension_results must be a dictionary.")
+        if partial_model_versions is not None and not isinstance(
+            partial_model_versions, dict
+        ):
+            raise ValueError("partial_model_versions must be a dictionary.")
 
         report_ref = self._report_ref(verified_uid, session_id)
         queue_ref = self._queue_ref(session_id)
@@ -733,6 +745,23 @@ class FirestoreAssessmentService:
             }
             if progress_stage is not None:
                 updates["progressStage"] = progress_stage
+
+            if partial_dimension_results:
+                existing_dims = report_data.get("dimensionResults")
+                merged_dims = dict(existing_dims) if isinstance(existing_dims, dict) else {}
+                merged_dims.update(partial_dimension_results)
+                updates["dimensionResults"] = merged_dims
+
+            if partial_model_versions:
+                existing_models = report_data.get("modelVersions")
+                merged_models = (
+                    {str(k): str(v) for k, v in existing_models.items()}
+                    if isinstance(existing_models, dict)
+                    else {}
+                )
+                for k, v in partial_model_versions.items():
+                    merged_models[str(k)] = str(v)
+                updates["modelVersions"] = merged_models
 
             updated_doc = {**report_data, **updates}
             transaction.update(report_ref, updates)
@@ -886,6 +915,8 @@ class FirestoreAssessmentService:
         self,
         batch_size: int = 25,
         cursor: Optional[str] = None,
+        *,
+        include_fresh_pending: bool = False,
     ) -> StaleJobDiscoveryPage:
         """
         Bounded, cursor-paginated discovery over `assessment_job_queue` ordered by `sessionId`.
@@ -971,7 +1002,7 @@ class FirestoreAssessmentService:
             lease_expires_at = int(report_data.get("leaseExpiresAt", 0))
 
             if canonical_status == "PENDING":
-                if (now_ms - requested_at) >= self._pending_stale_ms:
+                if include_fresh_pending or (now_ms - requested_at) >= self._pending_stale_ms:
                     candidates.append(
                         StaleJobCandidate(
                             session_id=session_id,
@@ -1012,6 +1043,8 @@ class FirestoreAssessmentService:
         self,
         verified_uid: str,
         session_id: str,
+        *,
+        include_fresh_pending: bool = False,
     ) -> JobRecoveryOutcome:
         """
         Idempotent transactional recovery for a discovered candidate.
@@ -1073,7 +1106,7 @@ class FirestoreAssessmentService:
 
             if status == "PENDING":
                 requested_at = int(report_data.get("requestedAt", 0))
-                if (now_ms - requested_at) < pending_stale_ms:
+                if not include_fresh_pending and (now_ms - requested_at) < pending_stale_ms:
                     return JobRecoveryOutcome(
                         session_id=session_id,
                         uid=verified_uid,

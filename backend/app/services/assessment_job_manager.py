@@ -154,6 +154,9 @@ class AssessmentJobManager:
 
         def _renew_lease(
             progress_stage: Optional[AssessmentProgressStage] = None,
+            *,
+            partial_dimension_results: Optional[dict[str, Any]] = None,
+            partial_model_versions: Optional[dict[str, str]] = None,
         ) -> dict[str, Any]:
             return self._service.renew_job_lease(
                 verified_uid=verified_uid,
@@ -161,6 +164,8 @@ class AssessmentJobManager:
                 worker_id=active_worker_id,
                 expected_attempt=claimed.attempt_count,
                 progress_stage=progress_stage,
+                partial_dimension_results=partial_dimension_results,
+                partial_model_versions=partial_model_versions,
             )
 
         try:
@@ -229,13 +234,21 @@ class AssessmentJobManager:
         self,
         batch_size: int = 25,
         cursor: Optional[str] = None,
+        *,
+        include_fresh_pending: bool = False,
     ) -> RecoveryBatchSummary:
         """
-        Callable recovery entry point for a future periodic scheduler or post-restart worker.
+        Callable recovery entry point for startup recovery, a periodic scheduler, or a worker.
         Discovers one bounded page of stale jobs, runs idempotent transactional recovery on
         each candidate, and dispatches eligible jobs via the configured `JobDispatcher`.
+        When `include_fresh_pending=True` (startup recovery after process restart), all durable
+        PENDING jobs are recovered regardless of age while active PROCESSING leases are untouched.
         """
-        page = self._service.discover_stale_jobs(batch_size=batch_size, cursor=cursor)
+        page = self._service.discover_stale_jobs(
+            batch_size=batch_size,
+            cursor=cursor,
+            include_fresh_pending=include_fresh_pending,
+        )
 
         eligible_pending = 0
         eligible_expired_processing = 0
@@ -248,6 +261,7 @@ class AssessmentJobManager:
             outcome = self._service.recover_stale_job(
                 verified_uid=candidate.uid,
                 session_id=candidate.session_id,
+                include_fresh_pending=include_fresh_pending,
             )
             if outcome.action == "ELIGIBLE_PENDING":
                 eligible_pending += 1

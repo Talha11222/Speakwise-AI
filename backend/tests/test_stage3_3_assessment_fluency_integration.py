@@ -6,6 +6,7 @@ from fastapi import Header, HTTPException, status
 from fastapi.testclient import TestClient
 
 from app.api.routes.assessment import (
+    get_assessment_dispatcher,
     get_assessment_job_manager,
     get_assessment_runner,
     get_assessment_service,
@@ -26,6 +27,7 @@ from app.schemas.turn_evidence import (
     TurnFluencyMetricsSchema,
     WhisperEvidenceSummarySchema,
 )
+from app.services.assessment_dispatcher import SingleWorkerAssessmentDispatcher
 from app.services.assessment_job_manager import (
     AssessmentJobManager,
     DeferredJobDispatcher,
@@ -234,6 +236,8 @@ def integration_env() -> Iterator[tuple[TestClient, FakeTransactionalFirestore, 
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_firestore_client] = lambda: db
     app.dependency_overrides[verify_firebase_token] = _verify_header
+    # Keep Stage 3.3 manual execute_job() tests deterministic by deferring dispatch
+    app.dependency_overrides[get_assessment_dispatcher] = lambda: DeferredJobDispatcher()
 
     with TestClient(app) as client:
         yield client, db, settings
@@ -252,7 +256,7 @@ def test_di_wiring_constructs_expected_runner_evaluator_and_deferred_dispatcher(
         manager._runner._fluency_evaluator._evidence_service,
         FirestoreEvidenceService,
     )
-    assert isinstance(manager._dispatcher, DeferredJobDispatcher)
+    assert isinstance(manager._dispatcher, SingleWorkerAssessmentDispatcher)
     assert manager._dispatcher.dispatch("uid_alice", "sess_any") is False
 
 

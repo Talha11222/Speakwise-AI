@@ -1,12 +1,25 @@
 """
-AssessmentPipelineRunner connecting Mission 3.2's `AssessmentRunner` execution
-contract to Mission 3.3.5's deterministic `FluencyEvaluator`.
+Multi-dimension AssessmentPipelineRunner connecting Mission 3.2's `AssessmentRunner`
+execution contract to Mission 3.3's `FluencyEvaluator` and Mission 3.4's
+`GrammarEvaluator`.
 
-Strictly read-only with respect to Firestore: final report persistence, lease
-fencing, and retry state transitions remain owned by `AssessmentJobManager` and
-`FirestoreAssessmentService`.
+Responsibilities:
+- Loads committed session evidence once via `FirestoreEvidenceService` when shared
+  across evaluators, avoiding duplicate Firestore reads.
+- Evaluates `fluency` and `grammar` independently, preserving all unrelated entries
+  in `dimensionResults` and `modelVersions`.
+- Reuses valid matching-version results per dimension so a version change in one
+  dimension never invalidates another.
+- Renews leases and persists lease-fenced partial dimension checkpoints between
+  dimensions through `AssessmentJobManager`'s `renew_lease` callback (never writing
+  directly to Firestore).
+- Isolates `GrammarProviderError` into an honest `UNAVAILABLE` grammar result without
+  destroying a completed fluency result, while always propagating ownership, lease,
+  and Firestore/infrastructure failures.
 """
 
+import inspect
+import logging
 from typing import Any, Callable, Optional
 
 from pydantic import ValidationError
@@ -14,12 +27,40 @@ from pydantic import ValidationError
 from app.schemas.assessment import AssessmentProgressStage, DimensionResultSchema
 from app.schemas.conversation import validate_safe_doc_id
 from app.schemas.fluency_evaluation import FLUENCY_EVALUATOR_VERSION
+from app.schemas.grammar_evaluation import GRAMMAR_EVALUATOR_VERSION
 from app.services.assessment_job_manager import AssessmentExecutionResult
 from app.services.firestore_assessment_service import ClaimedAssessmentJob
-from app.services.fluency_evaluator import FluencyEvaluator
+from app.services.firestore_evidence_service import (
+    FirestoreEvidenceService,
+    SessionCommittedEvidenceResult,
+)
+from app.services.fluency_evaluator import (
+    FluencyEvaluator,
+    evaluate_committed_turn_evidence,
+)
+from app.services.grammar_evaluator import GrammarEvaluator, GrammarProviderError
+
+logger = logging.getLogger(__name__)
 
 DIMENSION_FLUENCY = "fluency"
+DIMENSION_GRAMMAR = "grammar"
 VALID_REUSABLE_DIMENSION_STATUSES = frozenset({"SCORED", "LOW_CONFIDENCE"})
+_NON_MODEL_PROVIDER_VERSIONS = frozenset({"none", "uninitialized"})
+
+
+def _resolve_grammar_model_version(
+    provider_version: Optional[str],
+    evaluator_version: str,
+) -> str:
+    """
+    Returns the active grammar provider/model version when initialized, falling
+    back to `evaluator_version` when unconfigured, uninitialized, or empty.
+    Never returns `"none"` or `"uninitialized"`.
+    """
+    clean = (provider_version or "").strip()
+    if clean and clean.lower() not in _NON_MODEL_PROVIDER_VERSIONS:
+        return clean[:64]
+    return evaluator_version
 
 
 def _dimension_result_to_firestore_dict(result: DimensionResultSchema) -> dict[str, Any]:
@@ -70,30 +111,72 @@ def _extract_valid_existing_dimension(raw_entry: Any) -> Optional[dict[str, Any]
     return _dimension_result_to_firestore_dict(parsed)
 
 
+def _supports_checkpoint_kwargs(renew_lease: Callable[..., dict[str, Any]]) -> bool:
+    try:
+        sig = inspect.signature(renew_lease)
+    except (TypeError, ValueError):
+        return False
+    params = sig.parameters
+    return "partial_dimension_results" in params and "partial_model_versions" in params
+
+
+def _renew_with_optional_checkpoint(
+    renew_lease: Callable[..., dict[str, Any]],
+    stage: AssessmentProgressStage,
+    *,
+    partial_dimension_results: Optional[dict[str, Any]] = None,
+    partial_model_versions: Optional[dict[str, str]] = None,
+) -> dict[str, Any]:
+    if (
+        (partial_dimension_results or partial_model_versions)
+        and _supports_checkpoint_kwargs(renew_lease)
+    ):
+        return renew_lease(
+            stage,
+            partial_dimension_results=partial_dimension_results,
+            partial_model_versions=partial_model_versions,
+        )
+    return renew_lease(stage)
+
+
 class AssessmentPipelineRunner:
     """
     Pluggable `AssessmentRunner` implementation executing independent speaking
-    dimension evaluators (currently `FluencyEvaluator`) under Mission 3.2's
+    dimension evaluators (`fluency` and `grammar`) under Mission 3.2's
     lease-fenced job execution lifecycle.
     """
 
     def __init__(
         self,
         fluency_evaluator: FluencyEvaluator,
+        grammar_evaluator: Optional[GrammarEvaluator] = None,
+        evidence_service: Optional[FirestoreEvidenceService] = None,
         fluency_evaluator_version: str = FLUENCY_EVALUATOR_VERSION,
+        grammar_evaluator_version: str = GRAMMAR_EVALUATOR_VERSION,
     ) -> None:
         self._fluency_evaluator = fluency_evaluator
+        self._grammar_evaluator = grammar_evaluator
+        self._evidence_service = evidence_service
         self._fluency_evaluator_version = fluency_evaluator_version
+        self._grammar_evaluator_version = grammar_evaluator_version
+
+    def _resolve_evidence_service(self) -> Optional[FirestoreEvidenceService]:
+        if self._evidence_service is not None:
+            return self._evidence_service
+        ev_svc = getattr(self._fluency_evaluator, "_evidence_service", None)
+        if isinstance(ev_svc, FirestoreEvidenceService):
+            return ev_svc
+        return None
 
     def run(
         self,
         job: ClaimedAssessmentJob,
-        renew_lease: Callable[[Optional[AssessmentProgressStage]], dict[str, Any]],
+        renew_lease: Callable[..., dict[str, Any]],
     ) -> AssessmentExecutionResult:
         """
-        Executes fluency evaluation for the claimed assessment job, renewing the
-        worker lease across `EVALUATING` and `AGGREGATING` stages and returning
-        a whitelisted report payload for fenced completion by `AssessmentJobManager`.
+        Executes independent fluency and grammar evaluations for the claimed job,
+        renewing and fencing the worker lease between dimensions and returning a
+        whitelisted report payload for fenced completion by `AssessmentJobManager`.
         """
         clean_uid = (job.uid or "").strip()
         if not clean_uid:
@@ -120,46 +203,151 @@ class AssessmentPipelineRunner:
         existing_valid_fluency = _extract_valid_existing_dimension(
             merged_dimensions.get(DIMENSION_FLUENCY)
         )
-
-        # 3. Reuse matching-version valid fluency result if already present;
-        #    otherwise evaluate via FluencyEvaluator.
-        if (
+        reuse_fluency = (
             existing_valid_fluency is not None
             and existing_valid_fluency["evaluatorVersion"] == self._fluency_evaluator_version
-        ):
-            fluency_dict = existing_valid_fluency
-            fluency_version = existing_valid_fluency["evaluatorVersion"]
-        else:
-            # Propagate lease conflicts, ownership/not-found errors, and unexpected
-            # infrastructure exceptions so AssessmentJobManager handles fencing/retry.
-            fluency_result = self._fluency_evaluator.evaluate_session(
+        )
+
+        existing_valid_grammar = _extract_valid_existing_dimension(
+            merged_dimensions.get(DIMENSION_GRAMMAR)
+        )
+        reuse_grammar = (
+            self._grammar_evaluator is None
+            or (
+                existing_valid_grammar is not None
+                and existing_valid_grammar["evaluatorVersion"] == self._grammar_evaluator_version
+            )
+        )
+
+        # Load committed session evidence ONCE when needed by any real evaluator.
+        shared_evidence: Optional[SessionCommittedEvidenceResult] = None
+        evidence_service = self._resolve_evidence_service()
+        need_fluency = not reuse_fluency
+        need_grammar = self._grammar_evaluator is not None and not reuse_grammar
+        use_shared_for_fluency = (
+            need_fluency
+            and type(self._fluency_evaluator) is FluencyEvaluator
+            and evidence_service is not None
+        )
+        if (use_shared_for_fluency or need_grammar) and evidence_service is not None:
+            # Ownership/not-found/Firestore errors propagate immediately.
+            shared_evidence = evidence_service.load_committed_turn_evidence(
                 verified_uid=clean_uid,
                 session_id=clean_session_id,
             )
-            candidate_dict = _dimension_result_to_firestore_dict(
+
+        # 3. Dimension 1: Fluency
+        if reuse_fluency:
+            assert existing_valid_fluency is not None
+            fluency_dict = existing_valid_fluency
+            fluency_version = existing_valid_fluency["evaluatorVersion"]
+        else:
+            if use_shared_for_fluency and shared_evidence is not None:
+                fluency_result = evaluate_committed_turn_evidence(shared_evidence)
+            else:
+                fluency_result = self._fluency_evaluator.evaluate_session(
+                    verified_uid=clean_uid,
+                    session_id=clean_session_id,
+                )
+            candidate_fluency = _dimension_result_to_firestore_dict(
                 fluency_result.to_dimension_result()
             )
-
-            # Never overwrite an already valid fluency result with UNAVAILABLE on retry.
             if (
-                candidate_dict["status"] == "UNAVAILABLE"
+                candidate_fluency["status"] == "UNAVAILABLE"
                 and existing_valid_fluency is not None
             ):
                 fluency_dict = existing_valid_fluency
                 fluency_version = existing_valid_fluency["evaluatorVersion"]
             else:
-                fluency_dict = candidate_dict
+                fluency_dict = candidate_fluency
                 fluency_version = fluency_result.evaluator_version
 
         merged_dimensions[DIMENSION_FLUENCY] = fluency_dict
         if fluency_version:
             merged_model_versions[DIMENSION_FLUENCY] = fluency_version
 
-        # 4. Advance lease to AGGREGATING before returning whitelisted report payload.
+        # 4. Dimension 2: Grammar (if configured in runner)
+        if self._grammar_evaluator is not None:
+            # Renew lease & durably checkpoint fluency before starting grammar evaluation
+            # so a subsequent crash or lease loss never discards completed fluency work.
+            _renew_with_optional_checkpoint(
+                renew_lease,
+                "EVALUATING",
+                partial_dimension_results={DIMENSION_FLUENCY: fluency_dict},
+                partial_model_versions=(
+                    {DIMENSION_FLUENCY: fluency_version} if fluency_version else None
+                ),
+            )
+
+            if reuse_grammar:
+                assert existing_valid_grammar is not None
+                grammar_dict = existing_valid_grammar
+                grammar_model_version = (
+                    merged_model_versions.get(DIMENSION_GRAMMAR)
+                    or existing_valid_grammar["evaluatorVersion"]
+                )
+            else:
+                try:
+                    if shared_evidence is not None:
+                        grammar_result = self._grammar_evaluator.evaluate_committed_evidence(
+                            shared_evidence
+                        )
+                    else:
+                        grammar_result = self._grammar_evaluator.evaluate_session(
+                            verified_uid=clean_uid,
+                            session_id=clean_session_id,
+                        )
+                    candidate_grammar = _dimension_result_to_firestore_dict(
+                        grammar_result.to_dimension_result()
+                    )
+                    candidate_grammar_model_version = _resolve_grammar_model_version(
+                        grammar_result.provider_version,
+                        grammar_result.evaluator_version,
+                    )
+                except GrammarProviderError as exc:
+                    # Isolate provider failures to grammar only; preserve fluency!
+                    logger.warning(
+                        "Grammar provider error isolated in runner for session=%s code=%s timeout=%s",
+                        clean_session_id,
+                        exc.error_code,
+                        exc.is_timeout,
+                    )
+                    candidate_grammar = _dimension_result_to_firestore_dict(
+                        DimensionResultSchema(
+                            score=None,
+                            confidence=None,
+                            status="UNAVAILABLE",
+                            evidence_summary=(
+                                "Grammar evaluation unavailable due to a grammar provider error."
+                            ),
+                            strengths=[],
+                            areas_to_improve=[],
+                            evaluator_version=self._grammar_evaluator_version,
+                        )
+                    )
+                    candidate_grammar_model_version = self._grammar_evaluator_version
+
+                if (
+                    candidate_grammar["status"] == "UNAVAILABLE"
+                    and existing_valid_grammar is not None
+                ):
+                    grammar_dict = existing_valid_grammar
+                    grammar_model_version = (
+                        merged_model_versions.get(DIMENSION_GRAMMAR)
+                        or existing_valid_grammar["evaluatorVersion"]
+                    )
+                else:
+                    grammar_dict = candidate_grammar
+                    grammar_model_version = candidate_grammar_model_version
+
+            merged_dimensions[DIMENSION_GRAMMAR] = grammar_dict
+            if grammar_model_version:
+                merged_model_versions[DIMENSION_GRAMMAR] = grammar_model_version
+
+        # 5. Advance lease to AGGREGATING before returning whitelisted report payload.
         renew_lease("AGGREGATING")
 
-        # Fluency-only stage: keep overall score/confidence/tier and top-level feedback
-        # empty/None until multi-dimension aggregation is implemented.
+        # Overall score/confidence/learning-tier remain deferred until Mission 3.6.
         report_payload: dict[str, Any] = {
             "dimensionResults": merged_dimensions,
             "modelVersions": merged_model_versions,
