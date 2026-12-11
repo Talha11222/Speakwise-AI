@@ -1,0 +1,14 @@
+# Isolated benchmark-only pinned dependencies (Mission 3.4.6B)
+# Environment: benchmarks/grammar_baseline/.venv
+# Python: 3.12.10 (64-bit AMD64, Windows 11)
+# DO NOT install into backend/.venv or add to backend/requirements.txt without approval.
+
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+transformers==4.51.3
+huggingface-hub==0.36.2
+tokenizers==0.21.4
+safetensors==0.8.0
+accelerate==1.16.0
+psutil==7.2.2
+gector @ git+https://github.com/gotutiyan/gector@a4a342ed7c4733a34263443b605b7edffbef7099

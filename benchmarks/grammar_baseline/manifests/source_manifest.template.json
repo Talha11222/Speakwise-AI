@@ -1,0 +1,52 @@
+{
+  "manifest_schema_version": "3.4.6E-v1",
+  "template_notice": "TEMPLATE ONLY — Copy to a local gitignored JSON file (e.g., manifests/source_manifest.local.json) only after external access or supervisor/consent approval is obtained. Never include names, emails, phone numbers, Firebase UIDs, device IDs, or raw audio.",
+  "permitted_source_types": [
+    "GENUINE_SPOKEN_LEARNER",
+    "PUBLIC_LICENSED_LEARNER"
+  ],
+  "prohibited_pii_fields": [
+    "name",
+    "full_name",
+    "email",
+    "phone",
+    "phone_number",
+    "firebase_uid",
+    "uid",
+    "device_id",
+    "ip_address",
+    "raw_audio_path",
+    "audio_url"
+  ],
+  "sources": [
+    {
+      "source_type": "<GENUINE_SPOKEN_LEARNER | PUBLIC_LICENSED_LEARNER>",
+      "corpus_or_pilot_name": "<EXACT_CORPUS_OR_PILOT_NAME>",
+      "source_version": "<EXACT_MODULE_AND_VERSION_STRING>",
+      "access_approval_reference": "<OFFICIAL_ACCESS_APPROVAL_OR_SUPERVISOR_ETHICS_REF>",
+      "licence_or_consent_basis": "<EXACT_LICENCE_TERMS_OR_CONSENT_PROTOCOL_VERSION>",
+      "redistribution_permitted": false,
+      "acquisition_date_utc": "<YYYY-MM-DD>",
+      "data_processor_id": "<PSEUDONYMOUS_PROCESSOR_ID>",
+      "notes": "<PERMITTED_USAGE_CONDITIONS_AND_EXCLUSION_NOTES>"
+    }
+  ],
+  "utterance_provenance_records": [
+    {
+      "example_id": "<LOCAL_EXAMPLE_ID>",
+      "source_type": "<GENUINE_SPOKEN_LEARNER | PUBLIC_LICENSED_LEARNER>",
+      "corpus_or_pilot_name": "<EXACT_CORPUS_OR_PILOT_NAME>",
+      "source_version": "<EXACT_MODULE_AND_VERSION_STRING>",
+      "access_approval_reference": "<OFFICIAL_ACCESS_APPROVAL_OR_SUPERVISOR_ETHICS_REF>",
+      "licence_or_consent_basis": "<EXACT_LICENCE_TERMS_OR_CONSENT_PROTOCOL_VERSION>",
+      "speaker_id": "<PSEUDONYMOUS_SPEAKER_ID>",
+      "topic_id": "<CANONICAL_TOPIC_ID>",
+      "task_id": "<TASK_OR_PROMPT_ID>",
+      "original_source_item_id": "<ORIGINAL_ITEM_ID_IF_PERMITTED_ELSE_NULL>",
+      "acquisition_date_utc": "<YYYY-MM-DD>",
+      "processor_or_annotator_id": "<PSEUDONYMOUS_PROCESSOR_OR_ANNOTATOR_ID>",
+      "eligibility_review_status": "<PENDING | APPROVED_LEARNER_L2 | EXCLUDED_INTERVIEWER_OR_EXAMINER | EXCLUDED_L1_NON_ENGLISH | EXCLUDED_OTHER>",
+      "eligible_for_english_grammar_benchmark": false
+    }
+  ]
+}

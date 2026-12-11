@@ -1,0 +1,23 @@
+{
+  "experiment_name": "speakwise-gector-full-ft",
+  "mode": "full",
+  "base_model_id": "gotutiyan/gector-roberta-base-5k",
+  "base_model_revision": "adaac6fb919431fb5a038b1e449055ae638613a4",
+  "model_dir": "benchmarks/grammar_baseline/models/gector-roberta-base-5k",
+  "vocab_path": "benchmarks/grammar_baseline/models/verb-form-vocab.txt",
+  "train_jsonl": "benchmarks/grammar_baseline/data/finetuning/train_80.jsonl",
+  "output_dir": "benchmarks/grammar_baseline/models/speakwise-gector-full-ft",
+  "local_files_only": true,
+  "val_ratio": 0.15,
+  "seed": 42,
+  "epochs": 3,
+  "batch_size": 4,
+  "learning_rate": 0.00001,
+  "weight_decay": 0.01,
+  "warmup_ratio": 0.1,
+  "max_grad_norm": 1.0,
+  "max_length": 80,
+  "p_dropout": 0.1,
+  "label_smoothing": 0.0,
+  "save_safetensors": true
+}

@@ -41,3 +41,23 @@ __pycache__/
 .pytest_cache/
 .coverage
 .idea/
+
+# Isolated Grammar Benchmark — local venv, model weights & non-redistributable learner data
+benchmarks/grammar_baseline/.venv/
+benchmarks/grammar_baseline/models/
+benchmarks/grammar_baseline/data/raw/*
+!benchmarks/grammar_baseline/data/raw/README.md
+benchmarks/grammar_baseline/data/working/*
+!benchmarks/grammar_baseline/data/working/README.md
+benchmarks/grammar_baseline/data/annotations/*
+!benchmarks/grammar_baseline/data/annotations/README.md
+benchmarks/grammar_baseline/data/adjudicated/*
+!benchmarks/grammar_baseline/data/adjudicated/README.md
+benchmarks/grammar_baseline/data/frozen_test/*
+!benchmarks/grammar_baseline/data/frozen_test/README.md
+benchmarks/grammar_baseline/manifests/*.json
+!benchmarks/grammar_baseline/manifests/*.template.json
+benchmarks/grammar_baseline/manifests/frozen_test_manifest/*
+!benchmarks/grammar_baseline/manifests/frozen_test_manifest/README.md
+benchmarks/grammar_baseline/reports/*
+!benchmarks/grammar_baseline/reports/README.md
