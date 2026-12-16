@@ -1,0 +1,181 @@
+{
+  "status": "COMPLETED",
+  "gpu_name": "NVIDIA L4",
+  "peak_vram_gb": 3.847,
+  "runtime_sec": 5849.77,
+  "best_epoch": 6,
+  "best_dev_per": 0.0191,
+  "final_best_verification": {
+    "per": 0.0191,
+    "blank_ratio": 0.6974,
+    "empty_ratio": 0.0,
+    "len_ratio": 0.9995,
+    "mean_pred_len": 68.24,
+    "mean_ref_len": 68.27,
+    "num_utterances": 2642,
+    "examples": [
+      {
+        "utt_id": "1272-128104-0000",
+        "ref": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L",
+        "pred": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L"
+      },
+      {
+        "utt_id": "1272-128104-0001",
+        "ref": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER",
+        "pred": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER"
+      }
+    ]
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "global_step": 892,
+      "q_delta": 0.6153,
+      "d1_gate_pass": true,
+      "per": 0.0256,
+      "blank_ratio": 0.6586,
+      "empty_ratio": 0.0,
+      "len_ratio": 0.9972,
+      "mean_pred_len": 68.08,
+      "mean_ref_len": 68.27,
+      "num_utterances": 2642,
+      "examples": [
+        {
+          "utt_id": "1272-128104-0000",
+          "ref": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L",
+          "pred": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L"
+        },
+        {
+          "utt_id": "1272-128104-0001",
+          "ref": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER",
+          "pred": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R ER S T IH NG DH AE N HH IH Z M AE T ER"
+        }
+      ]
+    },
+    {
+      "epoch": 2,
+      "global_step": 1784,
+      "q_delta": 0.7951,
+      "d1_gate_pass": true,
+      "per": 0.0221,
+      "blank_ratio": 0.6824,
+      "empty_ratio": 0.0,
+      "len_ratio": 0.9979,
+      "mean_pred_len": 68.13,
+      "mean_ref_len": 68.27,
+      "num_utterances": 2642,
+      "examples": [
+        {
+          "utt_id": "1272-128104-0000",
+          "ref": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L",
+          "pred": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L"
+        },
+        {
+          "utt_id": "1272-128104-0001",
+          "ref": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER",
+          "pred": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER"
+        }
+      ]
+    },
+    {
+      "epoch": 3,
+      "global_step": 2676,
+      "q_delta": 0.8976,
+      "d1_gate_pass": true,
+      "per": 0.0204,
+      "blank_ratio": 0.6906,
+      "empty_ratio": 0.0,
+      "len_ratio": 0.9992,
+      "mean_pred_len": 68.22,
+      "mean_ref_len": 68.27,
+      "num_utterances": 2642,
+      "examples": [
+        {
+          "utt_id": "1272-128104-0000",
+          "ref": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L",
+          "pred": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L"
+        },
+        {
+          "utt_id": "1272-128104-0001",
+          "ref": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER",
+          "pred": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER"
+        }
+      ]
+    },
+    {
+      "epoch": 4,
+      "global_step": 3568,
+      "q_delta": 0.9608,
+      "d1_gate_pass": true,
+      "per": 0.0199,
+      "blank_ratio": 0.6919,
+      "empty_ratio": 0.0,
+      "len_ratio": 0.9988,
+      "mean_pred_len": 68.19,
+      "mean_ref_len": 68.27,
+      "num_utterances": 2642,
+      "examples": [
+        {
+          "utt_id": "1272-128104-0000",
+          "ref": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L",
+          "pred": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L"
+        },
+        {
+          "utt_id": "1272-128104-0001",
+          "ref": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER",
+          "pred": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER"
+        }
+      ]
+    },
+    {
+      "epoch": 5,
+      "global_step": 4460,
+      "q_delta": 0.9865,
+      "d1_gate_pass": true,
+      "per": 0.0192,
+      "blank_ratio": 0.6909,
+      "empty_ratio": 0.0,
+      "len_ratio": 0.9995,
+      "mean_pred_len": 68.24,
+      "mean_ref_len": 68.27,
+      "num_utterances": 2642,
+      "examples": [
+        {
+          "utt_id": "1272-128104-0000",
+          "ref": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L",
+          "pred": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L"
+        },
+        {
+          "utt_id": "1272-128104-0001",
+          "ref": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER",
+          "pred": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER"
+        }
+      ]
+    },
+    {
+      "epoch": 6,
+      "global_step": 5352,
+      "q_delta": 0.9975,
+      "d1_gate_pass": true,
+      "per": 0.0191,
+      "blank_ratio": 0.6974,
+      "empty_ratio": 0.0,
+      "len_ratio": 0.9995,
+      "mean_pred_len": 68.24,
+      "mean_ref_len": 68.27,
+      "num_utterances": 2642,
+      "examples": [
+        {
+          "utt_id": "1272-128104-0000",
+          "ref": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L",
+          "pred": "M IH S T ER K W IH L T ER IH Z DH AH AH P AA S AH L AH V DH AH M IH D AH L K L AE S AH Z AH N D W IY AA R G L AE D T UW W EH L K AH M HH IH Z G AA S P AH L"
+        },
+        {
+          "utt_id": "1272-128104-0001",
+          "ref": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER",
+          "pred": "N AO R IH Z M IH S T ER K W IH L T ER Z M AE N ER L EH S IH N T R AH S T IH NG DH AE N HH IH Z M AE T ER"
+        }
+      ]
+    }
+  ]
+}

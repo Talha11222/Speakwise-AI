@@ -1,6 +1,6 @@
 {
   "config_version": "mission-3.6-ctc-v1-proposal",
-  "status": "PROPOSED_PENDING_AUTHORIZATION",
+  "status": "AUTHORIZED_STAGE2_E8_RECIPE",
   "model": {
     "backbone_model_id": "facebook/wav2vec2-base",
     "backbone_license": "Apache-2.0",
@@ -160,5 +160,34 @@
       "baseline_a1_vs_a2_vs_a3_comparison"
     ],
     "stress_and_completeness_policy": "diagnostic_only_due_to_99pct_class_imbalance"
+  },
+  "authorized_stage2_training": {
+    "head_lr": 0.001,
+    "encoder_lr": 3e-05,
+    "head_lr_warmup_steps": 25,
+    "encoder_freeze_steps": 100,
+    "encoder_lr_warmup_steps": 50,
+    "min_lr_ratio": 0.1,
+    "per_device_batch_size": 8,
+    "gradient_accumulation_steps": 4,
+    "effective_batch_size": 32,
+    "max_epochs": 6,
+    "early_stopping_patience": 3,
+    "save_every_steps": 250,
+    "keep_last_n_checkpoints": 2,
+    "log_every_steps": 50,
+    "mid_epoch_quick_eval_step": 450,
+    "blank_collapse_guard_step": 450,
+    "blank_collapse_guard_max_blank_ratio": 0.95,
+    "use_fp16": true,
+    "ctc_loss_fp32": true,
+    "gradient_checkpointing": false,
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "num_workers": 2,
+    "pin_memory": true,
+    "seed": 42,
+    "stage1_output_dir": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/stage1_outputs",
+    "stage2_output_dir": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/stage2_outputs"
   }
 }
