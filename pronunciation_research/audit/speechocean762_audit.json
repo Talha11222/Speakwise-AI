@@ -1,0 +1,851 @@
+{
+  "dataset": "speechocean762",
+  "acquired": true,
+  "audited_at_utc": "2026-12-11T14:15:38.819063+00:00",
+  "archive": {
+    "filename": "speechocean762.tar.gz",
+    "size_bytes": 520810923,
+    "size_mb": 496.68,
+    "sha256": "876c34b828c2ebcc35ba2ff1ba5947d50e6b0162fc4a4af91db0942422b3bdd5"
+  },
+  "directory_structure": {
+    "top_level": [
+      {
+        "name": ".gitignore",
+        "type": "file"
+      },
+      {
+        "name": "README.md",
+        "type": "file"
+      },
+      {
+        "name": "WAVE",
+        "type": "dir"
+      },
+      {
+        "name": "resource",
+        "type": "dir"
+      },
+      {
+        "name": "test",
+        "type": "dir"
+      },
+      {
+        "name": "train",
+        "type": "dir"
+      }
+    ],
+    "resource_files": [
+      "lexicon.txt",
+      "scores-detail.json",
+      "scores.json",
+      "text-phone"
+    ],
+    "phoneme_timing_files_found": []
+  },
+  "audio_audit": {
+    "total_audio_files": 5245,
+    "readable_files": 5245,
+    "corrupted_files_count": 0,
+    "corrupted_files_sample": [],
+    "format_distribution": {
+      ".wav": 5245
+    },
+    "sample_rate_distribution_hz": {
+      "16000": 5245
+    },
+    "channel_distribution": {
+      "1": 5245
+    },
+    "bit_depth_distribution": {
+      "16": 5245
+    },
+    "duration_sec": {
+      "min": 1.59,
+      "max": 20.408,
+      "mean": 4.1031,
+      "median": 3.584,
+      "p95": 7.68,
+      "total_sec": 21520.86,
+      "total_hours": 5.978
+    },
+    "silent_or_near_silent_count": 0,
+    "silent_or_near_silent_sample": [],
+    "clipping_files_count": 0,
+    "clipping_files_sample": [],
+    "duplicate_audio_groups_count": 0,
+    "duplicate_audio_groups_sample": [],
+    "representative_audio_checks": [
+      {
+        "file": "WAVE/SPEAKER0001/000010011.WAV",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "duration_sec": 2.58,
+        "rms_db": -19.61,
+        "peak_norm": 0.6111,
+        "clip_ratio": 0.0
+      },
+      {
+        "file": "WAVE/SPEAKER1030/010300169.WAV",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "duration_sec": 2.54,
+        "rms_db": -33.1,
+        "peak_norm": 0.1612,
+        "clip_ratio": 0.0
+      },
+      {
+        "file": "WAVE/SPEAKER2031/020310335.WAV",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "duration_sec": 2.34,
+        "rms_db": -21.38,
+        "peak_norm": 0.857,
+        "clip_ratio": 0.0
+      },
+      {
+        "file": "WAVE/SPEAKER3083/030830069.WAV",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "duration_sec": 4.008,
+        "rms_db": -31.03,
+        "peak_norm": 0.1545,
+        "clip_ratio": 0.0
+      },
+      {
+        "file": "WAVE/SPEAKER9118/091180157.WAV",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "duration_sec": 3.4,
+        "rms_db": -23.05,
+        "peak_norm": 0.418,
+        "clip_ratio": 0.0
+      }
+    ]
+  },
+  "missing_wavs_referenced_in_scp": {
+    "train": 0,
+    "test": 0
+  },
+  "annotation_audit": {
+    "scores_json_utterances": 5000,
+    "has_scores_detail_json": true,
+    "annotators_per_utterance_observed": 5,
+    "total_words": 31816,
+    "total_phoneme_instances": 94445,
+    "unique_phoneme_symbols_count": 67,
+    "unique_phoneme_symbols": [
+      "AA0",
+      "AA1",
+      "AA2",
+      "AE0",
+      "AE1",
+      "AE2",
+      "AH0",
+      "AH1",
+      "AH2",
+      "AO0",
+      "AO1",
+      "AO2",
+      "AW0",
+      "AW1",
+      "AW2",
+      "AY0",
+      "AY1",
+      "AY2",
+      "B",
+      "CH",
+      "D",
+      "DH",
+      "EH0",
+      "EH1",
+      "EH2",
+      "ER0",
+      "ER1",
+      "ER2",
+      "EY0",
+      "EY1",
+      "EY2",
+      "F",
+      "G",
+      "HH",
+      "IH",
+      "IH0",
+      "IH1",
+      "IH2",
+      "IY0",
+      "IY1",
+      "JH",
+      "K",
+      "L",
+      "M",
+      "N",
+      "NG",
+      "OW0",
+      "OW1",
+      "OY0",
+      "OY1",
+      "P",
+      "R",
+      "S",
+      "SH",
+      "T",
+      "TH",
+      "UH",
+      "UH0",
+      "UH1",
+      "UW0",
+      "UW1",
+      "UW2",
+      "V",
+      "W",
+      "Y",
+      "Z",
+      "ZH"
+    ],
+    "phone_length_mismatches": 0,
+    "mispronunciation_entries_count": 0,
+    "sentence_score_distributions": {
+      "accuracy": {
+        "count": 5000,
+        "min": 1.0,
+        "max": 10.0,
+        "mean": 7.657,
+        "median": 8.0,
+        "histogram": {
+          "1.0": 1,
+          "3.0": 182,
+          "4.0": 199,
+          "5.0": 222,
+          "6.0": 260,
+          "7.0": 619,
+          "8.0": 1936,
+          "9.0": 1359,
+          "10.0": 222
+        }
+      },
+      "completeness": {
+        "count": 5000,
+        "min": 0.0,
+        "max": 10.0,
+        "mean": 9.9799,
+        "median": 10.0,
+        "histogram": {
+          "0.0": 5,
+          "1.7": 1,
+          "5.0": 1,
+          "6.0": 1,
+          "6.7": 3,
+          "7.1": 1,
+          "7.5": 3,
+          "8.0": 1,
+          "8.6": 4,
+          "8.9": 2,
+          "9.0": 3,
+          "10.0": 4975
+        }
+      },
+      "fluency": {
+        "count": 5000,
+        "min": 0.0,
+        "max": 10.0,
+        "mean": 7.784,
+        "median": 8.0,
+        "histogram": {
+          "0.0": 8,
+          "1.0": 6,
+          "2.0": 5,
+          "3.0": 33,
+          "4.0": 132,
+          "5.0": 266,
+          "6.0": 346,
+          "7.0": 857,
+          "8.0": 1609,
+          "9.0": 1380,
+          "10.0": 358
+        }
+      },
+      "prosodic": {
+        "count": 5000,
+        "min": 0.0,
+        "max": 10.0,
+        "mean": 7.462,
+        "median": 8.0,
+        "histogram": {
+          "0.0": 8,
+          "1.0": 5,
+          "2.0": 7,
+          "3.0": 54,
+          "4.0": 160,
+          "5.0": 287,
+          "6.0": 544,
+          "7.0": 1009,
+          "8.0": 1721,
+          "9.0": 1091,
+          "10.0": 114
+        }
+      },
+      "total": {
+        "count": 5000,
+        "min": 0.0,
+        "max": 10.0,
+        "mean": 7.2222,
+        "median": 8.0,
+        "histogram": {
+          "0.0": 7,
+          "1.0": 3,
+          "2.0": 10,
+          "3.0": 199,
+          "4.0": 241,
+          "5.0": 295,
+          "6.0": 366,
+          "7.0": 1117,
+          "8.0": 1836,
+          "9.0": 911,
+          "10.0": 15
+        }
+      }
+    },
+    "sentence_missing_counts": {},
+    "sentence_invalid_counts": {},
+    "word_score_distributions": {
+      "accuracy": {
+        "count": 31816,
+        "min": 0.0,
+        "max": 10.0,
+        "mean": 9.378,
+        "median": 10.0,
+        "histogram": {
+          "0.0": 30,
+          "1.0": 24,
+          "2.0": 66,
+          "3.0": 1881,
+          "4.0": 6,
+          "5.0": 705,
+          "6.0": 139,
+          "7.0": 56,
+          "8.0": 643,
+          "9.0": 7,
+          "10.0": 28259
+        }
+      },
+      "stress": {
+        "count": 31816,
+        "min": 5.0,
+        "max": 10.0,
+        "mean": 9.9549,
+        "median": 10.0,
+        "histogram": {
+          "5.0": 287,
+          "10.0": 31529
+        }
+      },
+      "total": {
+        "count": 31816,
+        "min": 1.0,
+        "max": 10.0,
+        "mean": 9.4309,
+        "median": 10.0,
+        "histogram": {
+          "1.0": 40,
+          "2.0": 23,
+          "3.0": 458,
+          "4.0": 1480,
+          "5.0": 88,
+          "6.0": 765,
+          "7.0": 75,
+          "8.0": 621,
+          "9.0": 510,
+          "10.0": 27756
+        }
+      }
+    },
+    "word_missing_counts": {},
+    "word_invalid_counts": {},
+    "phoneme_accuracy_distribution": {
+      "count": 94445,
+      "min": 0.0,
+      "max": 2.0,
+      "mean": 1.8624,
+      "median": 2.0,
+      "histogram": {
+        "0.0": 2287,
+        "0.2": 75,
+        "0.4": 1041,
+        "0.6": 173,
+        "0.8": 966,
+        "1.0": 326,
+        "1.2": 1501,
+        "1.4": 861,
+        "1.6": 4872,
+        "1.8": 6141,
+        "2.0": 76202
+      }
+    },
+    "task_example_counts": {
+      "sentence_pronunciation_quality": 5000,
+      "word_pronunciation_accuracy": 31816,
+      "word_stress_assessment": 31816,
+      "phoneme_pronunciation_quality": 94445
+    }
+  },
+  "speaker_and_split_audit": {
+    "official_train_utterances": 2500,
+    "official_test_utterances": 2500,
+    "official_train_speakers_count": 125,
+    "official_test_speakers_count": 125,
+    "speaker_overlap_count": 0,
+    "speaker_overlap_ids": [],
+    "train_age_groups": {
+      "child": 58,
+      "adult": 67
+    },
+    "test_age_groups": {
+      "child": 64,
+      "adult": 61
+    },
+    "train_genders": {
+      "m": 58,
+      "f": 67
+    },
+    "test_genders": {
+      "m": 67,
+      "f": 58
+    },
+    "proposed_split_preserving_official_test": {
+      "train_speakers_count": 105,
+      "train_utterances_count": 2100,
+      "val_speakers_count": 20,
+      "val_utterances_count": 400,
+      "val_speaker_ids": [
+        "0001",
+        "0006",
+        "0026",
+        "0075",
+        "0594",
+        "1012",
+        "1029",
+        "1033",
+        "1435",
+        "2059",
+        "2061",
+        "2799",
+        "2981",
+        "3837",
+        "5424",
+        "6504",
+        "8585",
+        "9607",
+        "9619",
+        "9625"
+      ],
+      "test_speakers_count": 125,
+      "test_utterances_count": 2500
+    }
+  },
+  "representative_examples": [
+    {
+      "utterance_id": "000010011",
+      "split": "train",
+      "speaker_id": "0001",
+      "speaker_age": "6",
+      "speaker_gender": "m",
+      "audio_file": "WAVE/SPEAKER0001/000010011.WAV",
+      "text": "WE CALL IT BEAR",
+      "sentence_scores": {
+        "accuracy": 8,
+        "completeness": 10.0,
+        "fluency": 9,
+        "prosodic": 9,
+        "total": 8
+      },
+      "words_sample": [
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "W",
+            "IY0"
+          ],
+          "total": 10,
+          "text": "WE",
+          "phones-accuracy": [
+            2.0,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "K",
+            "AO0",
+            "L"
+          ],
+          "total": 10,
+          "text": "CALL",
+          "phones-accuracy": [
+            2.0,
+            1.8,
+            1.8
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "IH0",
+            "T"
+          ],
+          "total": 10,
+          "text": "IT",
+          "phones-accuracy": [
+            2.0,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 6,
+          "stress": 10,
+          "phones": [
+            "B",
+            "EH0",
+            "R"
+          ],
+          "total": 6,
+          "text": "BEAR",
+          "phones-accuracy": [
+            2.0,
+            1.0,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "utterance_id": "010270117",
+      "split": "train",
+      "speaker_id": "1027",
+      "speaker_age": "37",
+      "speaker_gender": "m",
+      "audio_file": "WAVE/SPEAKER1027/010270117.WAV",
+      "text": "YELL THE VERY SAME THING",
+      "sentence_scores": {
+        "accuracy": 9,
+        "completeness": 10.0,
+        "fluency": 9,
+        "prosodic": 8,
+        "total": 8
+      },
+      "words_sample": [
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "Y",
+            "EH0",
+            "L"
+          ],
+          "total": 10,
+          "text": "YELL",
+          "phones-accuracy": [
+            2.0,
+            1.6,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "DH",
+            "AH0"
+          ],
+          "total": 10,
+          "text": "THE",
+          "phones-accuracy": [
+            2.0,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "V",
+            "EH1",
+            "R",
+            "IY0"
+          ],
+          "total": 10,
+          "text": "VERY",
+          "phones-accuracy": [
+            2.0,
+            2.0,
+            2.0,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "S",
+            "EY0",
+            "M"
+          ],
+          "total": 10,
+          "text": "SAME",
+          "phones-accuracy": [
+            2.0,
+            2.0,
+            2.0
+          ]
+        }
+      ]
+    },
+    {
+      "utterance_id": "020160042",
+      "split": "test",
+      "speaker_id": "2016",
+      "speaker_age": "19",
+      "speaker_gender": "m",
+      "audio_file": "WAVE/SPEAKER2016/020160042.WAV",
+      "text": "THIS MAY NOT BE EASY TO ACHIEVE",
+      "sentence_scores": {
+        "accuracy": 9,
+        "completeness": 10.0,
+        "fluency": 9,
+        "prosodic": 9,
+        "total": 9
+      },
+      "words_sample": [
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "DH",
+            "IH0",
+            "S"
+          ],
+          "total": 10,
+          "text": "THIS",
+          "phones-accuracy": [
+            2.0,
+            2.0,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "M",
+            "EY0"
+          ],
+          "total": 10,
+          "text": "MAY",
+          "phones-accuracy": [
+            2.0,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "N",
+            "AH0",
+            "T"
+          ],
+          "total": 10,
+          "text": "NOT",
+          "phones-accuracy": [
+            2.0,
+            2.0,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "B",
+            "IY0"
+          ],
+          "total": 10,
+          "text": "BE",
+          "phones-accuracy": [
+            2.0,
+            2.0
+          ]
+        }
+      ]
+    },
+    {
+      "utterance_id": "030230003",
+      "split": "train",
+      "speaker_id": "3023",
+      "speaker_age": "19",
+      "speaker_gender": "m",
+      "audio_file": "WAVE/SPEAKER3023/030230003.WAV",
+      "text": "BUT IT'S A REALLY NICE PRISON SO",
+      "sentence_scores": {
+        "accuracy": 8,
+        "completeness": 10.0,
+        "fluency": 8,
+        "prosodic": 8,
+        "total": 8
+      },
+      "words_sample": [
+        {
+          "accuracy": 3,
+          "stress": 10,
+          "phones": [
+            "B",
+            "AH0",
+            "T"
+          ],
+          "total": 4,
+          "text": "BUT",
+          "phones-accuracy": [
+            2.0,
+            1.2,
+            1.6
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "IH0",
+            "T",
+            "S"
+          ],
+          "total": 10,
+          "text": "IT'S",
+          "phones-accuracy": [
+            2.0,
+            2.0,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "AH0"
+          ],
+          "total": 10,
+          "text": "A",
+          "phones-accuracy": [
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "R",
+            "IH",
+            "AH1",
+            "L",
+            "IY0"
+          ],
+          "total": 10,
+          "text": "REALLY",
+          "phones-accuracy": [
+            2.0,
+            1.8,
+            1.8,
+            2.0,
+            2.0
+          ]
+        }
+      ]
+    },
+    {
+      "utterance_id": "081530002",
+      "split": "test",
+      "speaker_id": "8153",
+      "speaker_age": "14",
+      "speaker_gender": "f",
+      "audio_file": "WAVE/SPEAKER8153/081530002.WAV",
+      "text": "BE QUIET FOR A MOMENT",
+      "sentence_scores": {
+        "accuracy": 8,
+        "completeness": 10.0,
+        "fluency": 9,
+        "prosodic": 9,
+        "total": 8
+      },
+      "words_sample": [
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "B",
+            "IY0"
+          ],
+          "total": 10,
+          "text": "BE",
+          "phones-accuracy": [
+            2.0,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "K",
+            "W",
+            "AY1",
+            "AH0",
+            "T"
+          ],
+          "total": 10,
+          "text": "QUIET",
+          "phones-accuracy": [
+            2.0,
+            2.0,
+            1.6,
+            1.6,
+            2.0
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "F",
+            "AO0"
+          ],
+          "total": 10,
+          "text": "FOR",
+          "phones-accuracy": [
+            2.0,
+            1.8
+          ]
+        },
+        {
+          "accuracy": 10,
+          "stress": 10,
+          "phones": [
+            "AH0"
+          ],
+          "total": 10,
+          "text": "A",
+          "phones-accuracy": [
+            2.0
+          ]
+        }
+      ]
+    }
+  ]
+}

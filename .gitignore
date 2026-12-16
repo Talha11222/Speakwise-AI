@@ -61,3 +61,10 @@ benchmarks/grammar_baseline/manifests/frozen_test_manifest/*
 !benchmarks/grammar_baseline/manifests/frozen_test_manifest/README.md
 benchmarks/grammar_baseline/reports/*
 !benchmarks/grammar_baseline/reports/README.md
+
+# Pronunciation research datasets, checkpoints & local backups
+pronunciation_research/datasets/
+pronunciation_research/checkpoints/
+*.pt
+*.ckpt
+*.backup.ipynb

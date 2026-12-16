@@ -1,0 +1,164 @@
+{
+  "config_version": "mission-3.6-ctc-v1-proposal",
+  "status": "PROPOSED_PENDING_AUTHORIZATION",
+  "model": {
+    "backbone_model_id": "facebook/wav2vec2-base",
+    "backbone_license": "Apache-2.0",
+    "encoder_hidden_size": 768,
+    "encoder_num_layers": 12,
+    "encoder_frame_stride_samples": 320,
+    "encoder_frame_rate_hz": 50,
+    "ctc_head_type": "linear",
+    "vocab_size": 42,
+    "freeze_feature_extractor": true,
+    "freeze_transformer_encoder_stage1": false,
+    "attention_dropout": 0.1,
+    "hidden_dropout": 0.1,
+    "feat_proj_dropout": 0.1,
+    "layerdrop": 0.05,
+    "mask_time_prob": 0.05,
+    "mask_time_length": 10
+  },
+  "vocabulary": {
+    "spec_version": "l2arctic-arpabet39-v1",
+    "special_tokens": {
+      "<pad>": 0,
+      "<unk>": 1,
+      "|": 2
+    },
+    "ctc_blank_token": "<pad>",
+    "ctc_blank_id": 0,
+    "forbid_blank_in_ctc_targets": true,
+    "unk_token_id": 1,
+    "reject_utterances_with_unk_targets": true,
+    "word_delimiter_token": "|",
+    "word_delimiter_id": 2,
+    "include_word_delimiter_in_ctc_targets": false,
+    "word_delimiter_policy": "Reserved at ID 2 for tokenizer compatibility; excluded from phoneme CTC targets and masked/ignored during forced alignment.",
+    "silence_excluded_from_ctc_targets": true,
+    "silence_tokens": ["SIL", "SP", "SPN", "EMPTY"],
+    "arpabet_39_phone_to_id": {
+      "AA": 3, "AE": 4, "AH": 5, "AO": 6, "AW": 7, "AY": 8,
+      "B": 9, "CH": 10, "D": 11, "DH": 12, "EH": 13, "ER": 14,
+      "EY": 15, "F": 16, "G": 17, "HH": 18, "IH": 19, "IY": 20,
+      "JH": 21, "K": 22, "L": 23, "M": 24, "N": 25, "NG": 26,
+      "OW": 27, "OY": 28, "P": 29, "R": 30, "S": 31, "SH": 32,
+      "T": 33, "TH": 34, "UH": 35, "UW": 36, "V": 37, "W": 38,
+      "Y": 39, "Z": 40, "ZH": 41
+    }
+  },
+  "audio": {
+    "target_sample_rate_hz": 16000,
+    "channels": 1,
+    "sample_width_bits": 16,
+    "l2_arctic_source_sample_rate_hz": 44100,
+    "resampling_required_for_l2_arctic": true,
+    "min_duration_sec": 0.3,
+    "max_duration_sec": 20.0
+  },
+  "ctc_training": {
+    "target_corpus": "librispeech_train_clean_100",
+    "target_corpus_status": "NOT_LOCALLY_AVAILABLE_STAGE1_GATE",
+    "lexicon_primary": "cmudict",
+    "g2p_fallback": "g2p_en",
+    "ctc_loss_reduction": "mean",
+    "ctc_zero_infinity": true,
+    "label_pad_token_id": -100,
+    "use_attention_mask": true,
+    "input_lengths_source": "wav2vec2_feat_extract_output_lengths_from_attention_mask",
+    "target_lengths_source": "count_of_labels_not_equal_to_minus_100",
+    "optimizer": "AdamW",
+    "learning_rate_proposed": 3e-5,
+    "weight_decay_proposed": 0.01,
+    "warmup_ratio_proposed": 0.1,
+    "lr_scheduler": "linear_with_warmup",
+    "per_device_batch_size_proposed": 8,
+    "gradient_accumulation_steps_proposed": 4,
+    "effective_batch_size_proposed": 32,
+    "max_epochs_proposed": 15,
+    "early_stopping_patience_epochs": 3,
+    "checkpoint_selection_metric": "val_per_phoneme_error_rate",
+    "save_strategy": "epoch",
+    "save_total_limit": 3,
+    "save_optimizer_and_rng_state": true,
+    "resume_from_checkpoint_supported": true,
+    "fp16_mixed_precision": true,
+    "gradient_checkpointing": true,
+    "dynamic_padding": true,
+    "seed": 42
+  },
+  "pilot_v2": {
+    "pilot_train_utterances": 1024,
+    "pilot_dev_utterances": 64,
+    "per_device_batch_size": 8,
+    "gradient_accumulation_steps": 2,
+    "effective_batch_size": 16,
+    "epochs": 4,
+    "expected_optimizer_steps": 256,
+    "learning_rate": 1e-4,
+    "learning_rate_rationale": "Increased from 3e-5 to 1e-4 (standard wav2vec2 CTC fine-tuning range) with non-zero step-1 warmup floor and FP32 isolation to break out of the blank-collapse local minimum within 256 steps.",
+    "lr_scheduler": "linear_with_nonzero_warmup_floor",
+    "warmup_ratio": 0.1,
+    "fp16_mixed_precision": false,
+    "ctc_zero_infinity": false,
+    "pass_attention_mask_for_group_norm": false,
+    "checkpoint_save_epoch": 2,
+    "verify_fresh_instantiation_resume": true,
+    "provisional_gate_thresholds": {
+      "max_dev_per": 0.85,
+      "max_blank_frame_ratio": 0.95,
+      "note": "Provisional diagnostic thresholds only, not proof of production-quality recognition."
+    }
+  },
+  "datasets": {
+    "task_a_speechocean762": {
+      "license": "CC-BY-4.0",
+      "train_speakers": 105,
+      "val_speakers": 20,
+      "official_test_speakers": 125,
+      "val_speaker_ids": [
+        "0036", "0053", "0056", "0135", "0594",
+        "0739", "1027", "1197", "2034", "2059",
+        "2236", "2427", "3423", "5195", "5408",
+        "6010", "8585", "9606", "9611", "9628"
+      ],
+      "official_test_isolated": true
+    },
+    "task_b_l2_arctic": {
+      "license": "CC-BY-NC-4.0",
+      "source_archive_sha256": "490d5a43e48b0af84f6bce8e766ad453e8cd670521d5876bb4d0741cca304fda",
+      "norm_version": "l2arctic-arpabet39-v1",
+      "primary_split": "scenario_a_12_6_6",
+      "secondary_diagnostic_split": "scenario_b_12_6_6_prompt_disjoint",
+      "spontaneous_eval_split": "suitcase_10_6_6",
+      "official_test_isolated": true,
+      "separate_from_task_a": true
+    }
+  },
+  "colab_environment": {
+    "training_platform": "Google Colab",
+    "recommended_initial_strategy": "mixed_precision_fp16_with_gradient_checkpointing_and_dynamic_padding",
+    "persistent_storage": "Google Drive (checkpoints, config, training logs, frozen manifests)",
+    "ephemeral_storage": "Colab local /content SSD (extracted audio cache)"
+  },
+  "evaluation": {
+    "task_b_metrics": [
+      "per_class_precision_recall_f1_correct_s_d_a",
+      "macro_f1",
+      "confusion_matrix",
+      "binary_error_detection_f1_roc_auc",
+      "all_errors_vs_phonemic_only_comparison",
+      "per_l1_subgroup_breakdown_with_n4_caveat"
+    ],
+    "task_a_metrics": [
+      "mae",
+      "rmse",
+      "pearson_r",
+      "spearman_rho",
+      "per_dimension_accuracy_prosodic_total",
+      "speaker_level_correlation",
+      "baseline_a1_vs_a2_vs_a3_comparison"
+    ],
+    "stress_and_completeness_policy": "diagnostic_only_due_to_99pct_class_imbalance"
+  }
+}

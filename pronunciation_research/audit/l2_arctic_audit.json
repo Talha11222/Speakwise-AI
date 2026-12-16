@@ -1,0 +1,14 @@
+{
+  "dataset": "l2_arctic",
+  "acquired": false,
+  "audited_at_utc": "2026-12-11T14:15:38.976394+00:00",
+  "reason": "Official L2-ARCTIC download at https://psi.engr.tamu.edu/l2-arctic-corpus/ requires user Name, Email, Affiliation, and reCAPTCHA verification; automated email delivers the official Google Drive download link. Per strict access & licensing rules, no CAPTCHA bypass or unofficial mirror was used.",
+  "official_access_steps": [
+    "Open https://psi.engr.tamu.edu/l2-arctic-corpus/ in a browser.",
+    "Review the CC BY-NC 4.0 licence terms.",
+    "Submit Name, Email, Affiliation and complete reCAPTCHA.",
+    "Download the official archive from the link emailed by Texas A&M PSI Lab.",
+    "Place the original archive in pronunciation_research/datasets/l2_arctic/original/ and extract into pronunciation_research/datasets/l2_arctic/extracted/.",
+    "Re-run pronunciation_research/scripts/audit_datasets.py to populate full L2-ARCTIC statistics."
+  ]
+}
