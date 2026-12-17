@@ -42,6 +42,7 @@ from app.services.grammar_provider_adapter import (
     GrammarProviderAdapter,
     UnconfiguredGrammarProvider,
 )
+from app.services.pronunciation_evaluator import PronunciationEvaluator
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["assessment"])
@@ -140,6 +141,17 @@ def get_grammar_evaluator(
     )
 
 
+def get_pronunciation_evaluator(
+    settings: Annotated[Settings, Depends(get_settings)],
+    evidence_service: Annotated[
+        FirestoreEvidenceService, Depends(get_evidence_service)
+    ],
+) -> Optional[PronunciationEvaluator]:
+    if not settings.pronunciation_provider_enabled:
+        return None
+    return PronunciationEvaluator(evidence_service=evidence_service)
+
+
 def get_assessment_runner(
     fluency_evaluator: Annotated[
         FluencyEvaluator, Depends(get_fluency_evaluator)
@@ -150,11 +162,15 @@ def get_assessment_runner(
     evidence_service: Annotated[
         Optional[FirestoreEvidenceService], Depends(get_evidence_service)
     ] = None,
+    pronunciation_evaluator: Annotated[
+        Optional[PronunciationEvaluator], Depends(get_pronunciation_evaluator)
+    ] = None,
 ) -> AssessmentRunner:
     return AssessmentPipelineRunner(
         fluency_evaluator=fluency_evaluator,
         grammar_evaluator=grammar_evaluator,
         evidence_service=evidence_service,
+        pronunciation_evaluator=pronunciation_evaluator,
     )
 
 

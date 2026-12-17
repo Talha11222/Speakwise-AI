@@ -29,21 +29,33 @@ from app.schemas.conversation import validate_safe_doc_id
 from app.schemas.fluency_evaluation import FLUENCY_EVALUATOR_VERSION
 from app.schemas.grammar_evaluation import GRAMMAR_EVALUATOR_VERSION
 from app.services.assessment_job_manager import AssessmentExecutionResult
-from app.services.firestore_assessment_service import ClaimedAssessmentJob
+from app.services.firestore_assessment_service import (
+    AssessmentLeaseConflictError,
+    ClaimedAssessmentJob,
+)
 from app.services.firestore_evidence_service import (
     FirestoreEvidenceService,
     SessionCommittedEvidenceResult,
+)
+from app.services.firestore_session_service import (
+    SessionNotFoundError,
+    SessionOwnershipError,
 )
 from app.services.fluency_evaluator import (
     FluencyEvaluator,
     evaluate_committed_turn_evidence,
 )
 from app.services.grammar_evaluator import GrammarEvaluator, GrammarProviderError
+from app.services.pronunciation_evaluator import (
+    PRONUNCIATION_EVALUATOR_VERSION,
+    PronunciationEvaluator,
+)
 
 logger = logging.getLogger(__name__)
 
 DIMENSION_FLUENCY = "fluency"
 DIMENSION_GRAMMAR = "grammar"
+DIMENSION_PRONUNCIATION = "pronunciation"
 VALID_REUSABLE_DIMENSION_STATUSES = frozenset({"SCORED", "LOW_CONFIDENCE"})
 _NON_MODEL_PROVIDER_VERSIONS = frozenset({"none", "uninitialized"})
 
@@ -153,12 +165,16 @@ class AssessmentPipelineRunner:
         evidence_service: Optional[FirestoreEvidenceService] = None,
         fluency_evaluator_version: str = FLUENCY_EVALUATOR_VERSION,
         grammar_evaluator_version: str = GRAMMAR_EVALUATOR_VERSION,
+        pronunciation_evaluator: Optional[PronunciationEvaluator] = None,
+        pronunciation_evaluator_version: str = PRONUNCIATION_EVALUATOR_VERSION,
     ) -> None:
         self._fluency_evaluator = fluency_evaluator
         self._grammar_evaluator = grammar_evaluator
         self._evidence_service = evidence_service
         self._fluency_evaluator_version = fluency_evaluator_version
         self._grammar_evaluator_version = grammar_evaluator_version
+        self._pronunciation_evaluator = pronunciation_evaluator
+        self._pronunciation_evaluator_version = pronunciation_evaluator_version
 
     def _resolve_evidence_service(self) -> Optional[FirestoreEvidenceService]:
         if self._evidence_service is not None:
@@ -219,17 +235,34 @@ class AssessmentPipelineRunner:
             )
         )
 
+        existing_valid_pronunciation = _extract_valid_existing_dimension(
+            merged_dimensions.get(DIMENSION_PRONUNCIATION)
+        )
+        reuse_pronunciation = (
+            self._pronunciation_evaluator is None
+            or (
+                existing_valid_pronunciation is not None
+                and existing_valid_pronunciation["evaluatorVersion"]
+                == self._pronunciation_evaluator_version
+            )
+        )
+
         # Load committed session evidence ONCE when needed by any real evaluator.
         shared_evidence: Optional[SessionCommittedEvidenceResult] = None
         evidence_service = self._resolve_evidence_service()
         need_fluency = not reuse_fluency
         need_grammar = self._grammar_evaluator is not None and not reuse_grammar
+        need_pronunciation = (
+            self._pronunciation_evaluator is not None and not reuse_pronunciation
+        )
         use_shared_for_fluency = (
             need_fluency
             and type(self._fluency_evaluator) is FluencyEvaluator
             and evidence_service is not None
         )
-        if (use_shared_for_fluency or need_grammar) and evidence_service is not None:
+        if (
+            use_shared_for_fluency or need_grammar or need_pronunciation
+        ) and evidence_service is not None:
             # Ownership/not-found/Firestore errors propagate immediately.
             shared_evidence = evidence_service.load_committed_turn_evidence(
                 verified_uid=clean_uid,
@@ -344,7 +377,94 @@ class AssessmentPipelineRunner:
             if grammar_model_version:
                 merged_model_versions[DIMENSION_GRAMMAR] = grammar_model_version
 
-        # 5. Advance lease to AGGREGATING before returning whitelisted report payload.
+        # 5. Dimension 3: Pronunciation (if configured in runner)
+        if self._pronunciation_evaluator is not None:
+            partial_dims: dict[str, Any] = {DIMENSION_FLUENCY: fluency_dict}
+            partial_vers: dict[str, str] = {}
+            if fluency_version:
+                partial_vers[DIMENSION_FLUENCY] = fluency_version
+            if DIMENSION_GRAMMAR in merged_dimensions:
+                partial_dims[DIMENSION_GRAMMAR] = merged_dimensions[DIMENSION_GRAMMAR]
+            if DIMENSION_GRAMMAR in merged_model_versions:
+                partial_vers[DIMENSION_GRAMMAR] = merged_model_versions[DIMENSION_GRAMMAR]
+
+            _renew_with_optional_checkpoint(
+                renew_lease,
+                "EVALUATING",
+                partial_dimension_results=partial_dims,
+                partial_model_versions=partial_vers or None,
+            )
+
+            if reuse_pronunciation:
+                assert existing_valid_pronunciation is not None
+                pron_dict = existing_valid_pronunciation
+                pron_model_version = (
+                    merged_model_versions.get(DIMENSION_PRONUNCIATION)
+                    or existing_valid_pronunciation["evaluatorVersion"]
+                )
+            else:
+                try:
+                    if shared_evidence is not None:
+                        pron_result = self._pronunciation_evaluator.evaluate_committed_evidence(
+                            shared_evidence
+                        )
+                    else:
+                        pron_result = self._pronunciation_evaluator.evaluate_session(
+                            verified_uid=clean_uid,
+                            session_id=clean_session_id,
+                        )
+                    candidate_pron = _dimension_result_to_firestore_dict(
+                        pron_result.to_dimension_result()
+                    )
+                    candidate_pron_model_version = (
+                        getattr(pron_result, "model_version", None)
+                        or pron_result.evaluator_version
+                    )
+                except (
+                    SessionNotFoundError,
+                    SessionOwnershipError,
+                    AssessmentLeaseConflictError,
+                ):
+                    raise
+                except Exception as exc:
+                    logger.warning(
+                        "Pronunciation evaluator error isolated in runner for session=%s error=%s",
+                        clean_session_id,
+                        type(exc).__name__,
+                    )
+                    candidate_pron = _dimension_result_to_firestore_dict(
+                        DimensionResultSchema(
+                            score=None,
+                            confidence=None,
+                            status="UNAVAILABLE",
+                            evidence_summary=(
+                                "Pronunciation evaluation unavailable due to an evaluator error."
+                            ),
+                            strengths=[],
+                            areas_to_improve=[],
+                            evaluator_version=self._pronunciation_evaluator_version,
+                        )
+                    )
+                    candidate_pron_model_version = self._pronunciation_evaluator_version
+
+                if (
+                    candidate_pron["status"] == "UNAVAILABLE"
+                    and existing_valid_pronunciation is not None
+                ):
+                    pron_dict = existing_valid_pronunciation
+                    pron_model_version = (
+                        merged_model_versions.get(DIMENSION_PRONUNCIATION)
+                        or existing_valid_pronunciation["evaluatorVersion"]
+                    )
+                else:
+                    pron_dict = candidate_pron
+                    pron_model_version = candidate_pron_model_version
+
+            merged_dimensions[DIMENSION_PRONUNCIATION] = pron_dict
+            if pron_model_version:
+                merged_model_versions[DIMENSION_PRONUNCIATION] = pron_model_version
+
+        # 6. Advance lease to AGGREGATING before returning whitelisted report payload.
         renew_lease("AGGREGATING")
 
         # Overall score/confidence/learning-tier remain deferred until Mission 3.6.

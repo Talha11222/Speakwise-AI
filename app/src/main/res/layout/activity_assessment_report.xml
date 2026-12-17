@@ -470,6 +470,131 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <!-- Pronunciation Dimension Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardPronunciationDimension"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_md"
+                    app:cardBackgroundColor="@color/sw_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/sw_border_subtle"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/spacing_md">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/SpeakWise.Text.CardTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/assessment_dimension_pronunciation_title"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                android:id="@+id/tvPronunciationStatusPill"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_pill_soft_blue"
+                                android:fontFamily="sans-serif-medium"
+                                android:paddingHorizontal="10dp"
+                                android:paddingVertical="4dp"
+                                android:textColor="@color/sw_on_primary_container"
+                                android:textSize="12sp"
+                                tools:text="Unavailable" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvPronunciationScore"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_xs"
+                            android:fontFamily="sans-serif-medium"
+                            android:textColor="@color/sw_primary"
+                            android:textSize="26sp"
+                            tools:text="Unavailable" />
+
+                        <TextView
+                            android:id="@+id/tvPronunciationConfidence"
+                            style="@style/SpeakWise.Text.Caption"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textSize="12.5sp"
+                            tools:text="High confidence (85%)" />
+
+                        <TextView
+                            android:id="@+id/tvPronunciationEvidence"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_sm"
+                            android:textColor="@color/sw_text_secondary"
+                            android:textSize="14sp"
+                            tools:text="Pronunciation evaluation unavailable." />
+
+                        <LinearLayout
+                            android:id="@+id/layoutPronunciationStrengths"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_sm"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/assessment_strengths_label"
+                                android:textColor="@color/sw_text_primary"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/tvPronunciationStrengthsBody"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/sw_text_secondary"
+                                android:textSize="13.5sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/layoutPronunciationImprovements"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_sm"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/assessment_improvements_label"
+                                android:textColor="@color/sw_text_primary"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/tvPronunciationImprovementsBody"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/sw_text_secondary"
+                                android:textSize="13.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
                 <!-- Scope Notice Card -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"

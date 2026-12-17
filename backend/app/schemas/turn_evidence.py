@@ -1,3 +1,4 @@
+import math
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
@@ -114,6 +115,84 @@ class EvidenceQualitySchema(BaseModel):
     error_code: Optional[str] = Field(default=None, max_length=64)
 
 
+def _ensure_finite_float(value: Optional[float]) -> Optional[float]:
+    if value is None:
+        return None
+    if not math.isfinite(value):
+        raise ValueError("Float value must be finite (no NaN or Inf).")
+    return float(value)
+
+
+class PronunciationPhoneIssueSchema(BaseModel):
+    """Compact per-phone pronunciation issue detected by Task B inference."""
+
+    word_index: Optional[int] = Field(default=None, ge=0)
+    word: Optional[str] = Field(default=None, max_length=128)
+    phone: str = Field(..., min_length=1, max_length=16)
+    start_sec: float = Field(..., ge=0.0)
+    end_sec: float = Field(..., ge=0.0)
+    error_type: Literal["substitution", "deletion"]
+    error_prob: float = Field(..., ge=0.0, le=1.0)
+    alt_phone: Optional[str] = Field(default=None, max_length=16)
+
+    @field_validator("start_sec", "end_sec", "error_prob")
+    @classmethod
+    def check_finite_floats(cls, value: float) -> float:
+        res = _ensure_finite_float(value)
+        assert res is not None
+        return res
+
+
+class PronunciationBoundaryIssueSchema(BaseModel):
+    """Compact inter-phone addition issue detected by Task B Head B2."""
+
+    boundary_index: int = Field(..., ge=0)
+    time_sec: float = Field(..., ge=0.0)
+    addition_prob: float = Field(..., ge=0.0, le=1.0)
+
+    @field_validator("time_sec", "addition_prob")
+    @classmethod
+    def check_finite_floats(cls, value: float) -> float:
+        res = _ensure_finite_float(value)
+        assert res is not None
+        return res
+
+
+class TurnPronunciationMetricsSchema(BaseModel):
+    """Per-turn Task B pronunciation evidence stored inside TurnEvidenceDocumentSchema."""
+
+    provider_name: str = Field(default="task_b_bilstm_ensemble", min_length=1, max_length=64)
+    model_version: str = Field(default="task-b-bilstm-3seed-v1", min_length=1, max_length=64)
+    status: Literal["SCORED", "UNAVAILABLE", "FAILED"] = "UNAVAILABLE"
+    unavailable_reason: Optional[str] = Field(default=None, max_length=256)
+    min_error_prob: float = Field(default=0.55, ge=0.0, le=1.0)
+    phone_count: int = Field(default=0, ge=0)
+    substitution_count: int = Field(default=0, ge=0)
+    deletion_count: int = Field(default=0, ge=0)
+    addition_count: int = Field(default=0, ge=0)
+    flagged_word_count: int = Field(default=0, ge=0)
+    mean_phone_error_prob: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    max_phone_error_prob: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    max_addition_prob: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    provisional_accuracy_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    inference_latency_ms: Optional[float] = Field(default=None, ge=0.0)
+    phone_issues: list[PronunciationPhoneIssueSchema] = Field(default_factory=list, max_length=64)
+    boundary_issues: list[PronunciationBoundaryIssueSchema] = Field(default_factory=list, max_length=32)
+    flagged_words: list[str] = Field(default_factory=list, max_length=64)
+
+    @field_validator(
+        "min_error_prob",
+        "mean_phone_error_prob",
+        "max_phone_error_prob",
+        "max_addition_prob",
+        "provisional_accuracy_score",
+        "inference_latency_ms",
+    )
+    @classmethod
+    def check_optional_finite_floats(cls, value: Optional[float]) -> Optional[float]:
+        return _ensure_finite_float(value)
+
+
 class TurnEvidenceDocumentSchema(BaseModel):
     """
     Compact structured evidence document for a single spoken turn, designed for
@@ -134,6 +213,7 @@ class TurnEvidenceDocumentSchema(BaseModel):
     whisper_summary: WhisperEvidenceSummarySchema
     fluency_metrics: TurnFluencyMetricsSchema
     quality: EvidenceQualitySchema
+    pronunciation_metrics: Optional[TurnPronunciationMetricsSchema] = Field(default=None)
 
     @field_validator("session_id")
     @classmethod

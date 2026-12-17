@@ -83,6 +83,13 @@ class Settings(BaseSettings):
     gector_local_files_only: bool = Field(default=True)
     gector_max_iterations: int = Field(default=5, ge=1, le=10)
 
+    # Optional local Task B pronunciation inference settings (disabled by default)
+    pronunciation_provider_enabled: bool = Field(default=False)
+    pronunciation_ctc_model_dir: str = Field(default="")
+    pronunciation_bilstm_dir: str = Field(default="")
+    pronunciation_min_error_prob: float = Field(default=0.55, ge=0.0, le=1.0)
+    pronunciation_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
+
     def resolve_firebase_credentials_path(self) -> Path:
         raw_path = Path(self.firebase_credentials_path)
         if raw_path.is_absolute():

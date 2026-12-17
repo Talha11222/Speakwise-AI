@@ -71,10 +71,22 @@ async def _app_lifespan(app: FastAPI):
             evidence_service=evidence_service,
             grammar_provider=grammar_provider,
         )
+        pronunciation_override = app.dependency_overrides.get(
+            assessment.get_pronunciation_evaluator
+        )
+        pronunciation_evaluator = (
+            pronunciation_override()
+            if pronunciation_override is not None
+            else assessment.get_pronunciation_evaluator(
+                settings=settings,
+                evidence_service=evidence_service,
+            )
+        )
         runner = assessment.get_assessment_runner(
             fluency_evaluator=fluency_evaluator,
             grammar_evaluator=grammar_evaluator,
             evidence_service=evidence_service,
+            pronunciation_evaluator=pronunciation_evaluator,
         )
         job_manager = assessment.get_assessment_job_manager(
             assessment_service=assessment_service,

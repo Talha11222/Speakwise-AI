@@ -189,9 +189,10 @@
     <string name="assessment_turns_evaluated_format">%1$d spoken turns evaluated</string>
     <string name="assessment_dimension_fluency_title">Fluency</string>
     <string name="assessment_dimension_grammar_title">Grammar</string>
+    <string name="assessment_dimension_pronunciation_title">Pronunciation</string>
     <string name="assessment_strengths_label">Strengths</string>
     <string name="assessment_improvements_label">Areas to Improve</string>
-    <string name="assessment_scope_notice">Scope Notice: Pronunciation evaluation and overall speaking score or learning-tier aggregation are not yet available in this assessment version.</string>
+    <string name="assessment_scope_notice">Scope Notice: Overall speaking score and learning-tier aggregation are not yet available in this assessment version.</string>
     <string name="assessment_failed_title">Assessment Could Not Complete</string>
     <string name="assessment_error_title">Unable to Load Assessment</string>
     <string name="assessment_unavailable_default">This dimension is currently unavailable for this session.</string>

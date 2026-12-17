@@ -45,7 +45,7 @@ public final class AssessmentReportFormatter {
             case "LOADING_SESSION":
                 return "Loading conversation turns";
             case "EVALUATING":
-                return "Evaluating fluency and grammar";
+                return "Evaluating fluency, grammar, and pronunciation";
             case "AGGREGATING":
                 return "Finalizing assessment report";
             case "DONE":

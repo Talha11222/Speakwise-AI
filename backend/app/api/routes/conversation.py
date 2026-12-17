@@ -1,5 +1,8 @@
+import asyncio
 import logging
-from typing import Annotated, Optional
+from pathlib import Path
+import threading
+from typing import Annotated, Any, Optional
 
 from fastapi import (
     APIRouter,
@@ -25,6 +28,11 @@ from app.schemas.conversation import (
     TranscribeResponse,
     validate_safe_doc_id,
 )
+from app.schemas.turn_evidence import (
+    PronunciationBoundaryIssueSchema,
+    PronunciationPhoneIssueSchema,
+    TurnPronunciationMetricsSchema,
+)
 from app.services.audio_evidence_extractor import extract_turn_evidence
 from app.services.audio_validator import read_and_validate_wav_upload
 from app.services.firestore_evidence_service import FirestoreEvidenceService
@@ -45,6 +53,141 @@ from app.services.topic_catalog import list_curated_topics, resolve_topic
 
 router = APIRouter(tags=["conversation"])
 logger = logging.getLogger(__name__)
+
+_PRONUNCIATION_SERVICE_LOCK = threading.Lock()
+_PRONUNCIATION_SERVICE_CACHE: dict[tuple[str, str, float], Any] = {}
+
+
+def _get_pronunciation_service(settings: Settings) -> Any:
+    key = (
+        settings.pronunciation_ctc_model_dir.strip(),
+        settings.pronunciation_bilstm_dir.strip(),
+        float(settings.pronunciation_min_error_prob),
+    )
+    with _PRONUNCIATION_SERVICE_LOCK:
+        cached = _PRONUNCIATION_SERVICE_CACHE.get(key)
+        if cached is not None:
+            return cached
+        from app.services.pronunciation_inference import TaskBPronunciationService
+
+        service = TaskBPronunciationService(
+            ctc_model_dir=Path(key[0]) if key[0] else None,
+            bilstm_dir=Path(key[1]) if key[1] else None,
+            min_error_prob=key[2],
+        )
+        _PRONUNCIATION_SERVICE_CACHE[key] = service
+        return service
+
+
+def _boundary_time_sec(phones: list[Any], boundary_idx: int) -> float:
+    if not phones:
+        return 0.0
+    if boundary_idx <= 0:
+        return max(0.0, float(phones[0].start_sec))
+    if boundary_idx >= len(phones):
+        return max(0.0, float(phones[-1].end_sec))
+    return max(0.0, round(0.5 * (float(phones[boundary_idx - 1].end_sec) + float(phones[boundary_idx].start_sec)), 3))
+
+
+def _map_pronunciation_result_to_schema(
+    result: Any, min_error_prob: float
+) -> TurnPronunciationMetricsSchema:
+    latency_ms = None
+    if isinstance(getattr(result, "timings_ms", None), dict):
+        raw_lat = result.timings_ms.get("total_ms")
+        if raw_lat is not None:
+            latency_ms = max(0.0, float(raw_lat))
+
+    if getattr(result, "status", None) != "SCORED":
+        reason = getattr(result, "reason", None) or "Pronunciation inference unavailable"
+        return TurnPronunciationMetricsSchema(
+            status="UNAVAILABLE",
+            unavailable_reason=str(reason)[:256],
+            min_error_prob=min_error_prob,
+            inference_latency_ms=latency_ms,
+        )
+
+    phones = list(getattr(result, "phones", []) or [])
+    boundaries = list(getattr(result, "boundaries", []) or [])
+    phone_count = len(phones)
+
+    gated_phone_issues: list[PronunciationPhoneIssueSchema] = []
+    flagged_words_ordered: list[str] = []
+    seen_words: set[str] = set()
+    sub_count = 0
+    del_count = 0
+
+    for p in phones:
+        if p.gated_label in ("substitution", "deletion"):
+            if p.gated_label == "substitution":
+                sub_count += 1
+            else:
+                del_count += 1
+            if p.word and p.word not in seen_words:
+                seen_words.add(p.word)
+                flagged_words_ordered.append(p.word[:128])
+            gated_phone_issues.append(
+                PronunciationPhoneIssueSchema(
+                    word_index=p.word_index,
+                    word=p.word[:128] if p.word else None,
+                    phone=p.canonical_phone[:16],
+                    start_sec=max(0.0, float(p.start_sec)),
+                    end_sec=max(0.0, float(p.end_sec)),
+                    error_type=p.gated_label,
+                    error_prob=min(1.0, max(0.0, float(p.error_prob))),
+                    alt_phone=p.top_alternative_phone[:16] if p.top_alternative_phone else None,
+                )
+            )
+
+    gated_phone_issues.sort(key=lambda item: item.error_prob, reverse=True)
+    capped_phone_issues = gated_phone_issues[:64]
+
+    gated_boundary_issues = [
+        PronunciationBoundaryIssueSchema(
+            boundary_index=b.boundary_index,
+            time_sec=_boundary_time_sec(phones, b.boundary_index),
+            addition_prob=min(1.0, max(0.0, float(b.addition_prob))),
+        )
+        for b in boundaries
+        if b.is_addition
+    ]
+    add_count = len(gated_boundary_issues)
+    gated_boundary_issues.sort(key=lambda item: item.addition_prob, reverse=True)
+    capped_boundary_issues = gated_boundary_issues[:32]
+
+    mean_err = (
+        round(sum(float(p.error_prob) for p in phones) / phone_count, 4)
+        if phone_count > 0
+        else None
+    )
+    max_err = max((float(p.error_prob) for p in phones), default=None)
+    max_add = max((float(b.addition_prob) for b in boundaries), default=None)
+    provisional_acc = (
+        round(
+            max(0.0, min(100.0, 100.0 * (1.0 - (sub_count + del_count + 0.5 * add_count) / phone_count))),
+            2,
+        )
+        if phone_count > 0
+        else None
+    )
+
+    return TurnPronunciationMetricsSchema(
+        status="SCORED",
+        min_error_prob=min_error_prob,
+        phone_count=phone_count,
+        substitution_count=sub_count,
+        deletion_count=del_count,
+        addition_count=add_count,
+        flagged_word_count=len(flagged_words_ordered),
+        mean_phone_error_prob=mean_err,
+        max_phone_error_prob=max_err,
+        max_addition_prob=max_add,
+        provisional_accuracy_score=provisional_acc,
+        inference_latency_ms=latency_ms,
+        phone_issues=capped_phone_issues,
+        boundary_issues=capped_boundary_issues,
+        flagged_words=flagged_words_ordered[:64],
+    )
 
 
 def get_session_service(
@@ -219,6 +362,52 @@ async def transcribe_spoken_turn(
                 duration_sec=stt_result.duration_sec,
                 words=stt_result.words,
             )
+            if settings.pronunciation_provider_enabled:
+                if not stt_result.transcript or not stt_result.transcript.strip():
+                    evidence_doc.pronunciation_metrics = TurnPronunciationMetricsSchema(
+                        status="UNAVAILABLE",
+                        unavailable_reason="Empty transcript",
+                        min_error_prob=settings.pronunciation_min_error_prob,
+                    )
+                else:
+                    try:
+                        pron_service = _get_pronunciation_service(settings)
+                        pron_result = await asyncio.wait_for(
+                            asyncio.to_thread(
+                                pron_service.infer_wav_bytes,
+                                wav_bytes=validated_audio.raw_bytes,
+                                transcript=stt_result.transcript,
+                                min_error_prob=settings.pronunciation_min_error_prob,
+                            ),
+                            timeout=settings.pronunciation_timeout_seconds,
+                        )
+                        evidence_doc.pronunciation_metrics = _map_pronunciation_result_to_schema(
+                            pron_result,
+                            min_error_prob=settings.pronunciation_min_error_prob,
+                        )
+                    except asyncio.TimeoutError:
+                        logger.warning(
+                            "Pronunciation inference timed out for session=%s turn=%s",
+                            clean_session_id,
+                            clean_turn_id,
+                        )
+                        evidence_doc.pronunciation_metrics = TurnPronunciationMetricsSchema(
+                            status="FAILED",
+                            unavailable_reason="Pronunciation inference timed out",
+                            min_error_prob=settings.pronunciation_min_error_prob,
+                        )
+                    except Exception as exc:
+                        logger.warning(
+                            "Pronunciation inference failed for session=%s turn=%s error=%s",
+                            clean_session_id,
+                            clean_turn_id,
+                            type(exc).__name__,
+                        )
+                        evidence_doc.pronunciation_metrics = TurnPronunciationMetricsSchema(
+                            status="FAILED",
+                            unavailable_reason=f"Pronunciation error: {type(exc).__name__}"[:256],
+                            min_error_prob=settings.pronunciation_min_error_prob,
+                        )
             evidence_service.save_turn_evidence(
                 verified_uid=current_user.uid,
                 session_id=clean_session_id,

@@ -25,12 +25,12 @@ import com.talha.speakwiseai.databinding.ActivityAssessmentReportBinding;
 import com.talha.speakwiseai.ui.auth.LoginActivity;
 
 /**
- * Displays the speaking assessment status and completed Fluency + Grammar report
- * for a single completed conversation session.
+ * Displays the speaking assessment status and completed Fluency, Grammar, and Pronunciation
+ * report for a single completed conversation session.
  *
  * Delegates all state management and bounded lifecycle-aware polling to
  * {@link AssessmentReportViewModel}. Never displays fabricated overall scores,
- * pronunciation scores, CEFR/IELTS labels, or unvalidated learning tiers.
+ * CEFR/IELTS labels, or unvalidated learning tiers.
  */
 public class AssessmentReportActivity extends AppCompatActivity {
 
@@ -241,6 +241,7 @@ public class AssessmentReportActivity extends AppCompatActivity {
 
         DimensionResultDto fluency = report != null ? report.getDimension("fluency") : null;
         DimensionResultDto grammar = report != null ? report.getDimension("grammar") : null;
+        DimensionResultDto pronunciation = report != null ? report.getDimension("pronunciation") : null;
 
         bindDimensionCard(
                 fluency,
@@ -264,6 +265,18 @@ public class AssessmentReportActivity extends AppCompatActivity {
                 binding.tvGrammarStrengthsBody,
                 binding.layoutGrammarImprovements,
                 binding.tvGrammarImprovementsBody
+        );
+
+        bindDimensionCard(
+                pronunciation,
+                binding.tvPronunciationStatusPill,
+                binding.tvPronunciationScore,
+                binding.tvPronunciationConfidence,
+                binding.tvPronunciationEvidence,
+                binding.layoutPronunciationStrengths,
+                binding.tvPronunciationStrengthsBody,
+                binding.layoutPronunciationImprovements,
+                binding.tvPronunciationImprovementsBody
         );
     }
 

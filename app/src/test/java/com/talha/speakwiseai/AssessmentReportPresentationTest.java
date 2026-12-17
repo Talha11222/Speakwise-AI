@@ -62,7 +62,7 @@ public class AssessmentReportPresentationTest {
     public void testProgressStageFormattingCoversAllBackendStages() {
         assertEquals("Queued for assessment", AssessmentReportFormatter.formatProgressStage("QUEUED"));
         assertEquals("Loading conversation turns", AssessmentReportFormatter.formatProgressStage("LOADING_SESSION"));
-        assertEquals("Evaluating fluency and grammar", AssessmentReportFormatter.formatProgressStage("EVALUATING"));
+        assertEquals("Evaluating fluency, grammar, and pronunciation", AssessmentReportFormatter.formatProgressStage("EVALUATING"));
         assertEquals("Finalizing assessment report", AssessmentReportFormatter.formatProgressStage("AGGREGATING"));
         assertEquals("Assessment complete", AssessmentReportFormatter.formatProgressStage("DONE"));
         assertEquals("Assessment failed", AssessmentReportFormatter.formatProgressStage("FAILED"));
