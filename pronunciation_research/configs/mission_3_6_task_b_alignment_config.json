@@ -1,0 +1,85 @@
+{
+  "experiment_name": "mission_3_6_task_b_step1_alignment_and_gop_baseline",
+  "version": "1.0.0",
+  "drive_root": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research",
+  "bundle_tar_relpath": "colab_bundles/l2_arctic_task_b_colab_bundle.tar.gz",
+  "local_extract_root": "/content/l2_arctic_task_b",
+  "model_dir_relpath": "stage2_outputs/best_ctc_foundation",
+  "output_dir_relpath": "task_b_outputs/step1_alignment_and_gop",
+  "cache_dir_relpath": "task_b_outputs/step1_alignment_and_gop/cached_features",
+  "splits": ["train", "val", "test"],
+  "eval_splits_step1": ["train", "val"],
+  "test_locked_in_step1": true,
+  "sample_rate": 16000,
+  "source_sample_rate": 44100,
+  "expected_vocab_size": 42,
+  "blank_id": 0,
+  "unk_id": 1,
+  "word_sep_id": 2,
+  "hidden_size": 768,
+  "num_segment_samples": 7,
+  "num_phone_features": 9,
+  "num_boundary_features": 5,
+  "context_frames": 2,
+  "boundary_window_half_frames": 2,
+  "min_alignment_duration_sec": 0.02,
+  "unresolved_policy": "recover_canonical_from_raw_label_and_mask_eval",
+  "label_views": ["all_errors", "phonemic_only"],
+  "gop_thresholds": {
+    "tau_grid_size": 201,
+    "tau_min": -15.0,
+    "tau_max": 0.0,
+    "del_prob_grid_size": 101,
+    "add_prob_grid_size": 101
+  },
+  "expected_counts": {
+    "train": {
+      "utterances": 1800,
+      "excluded_unresolved": 1,
+      "all_errors": {
+        "correct": 50408,
+        "substitution": 7350,
+        "deletion": 1808,
+        "addition": 608
+      },
+      "phonemic_only": {
+        "correct": 51268,
+        "substitution": 6490,
+        "deletion": 1808,
+        "addition": 608
+      }
+    },
+    "val": {
+      "utterances": 899,
+      "excluded_unresolved": 1,
+      "all_errors": {
+        "correct": 25577,
+        "substitution": 3549,
+        "deletion": 671,
+        "addition": 242
+      },
+      "phonemic_only": {
+        "correct": 25776,
+        "substitution": 3350,
+        "deletion": 671,
+        "addition": 242
+      }
+    },
+    "test": {
+      "utterances": 900,
+      "excluded_unresolved": 0,
+      "all_errors": {
+        "correct": 25646,
+        "substitution": 3199,
+        "deletion": 941,
+        "addition": 242
+      },
+      "phonemic_only": {
+        "correct": 25700,
+        "substitution": 3145,
+        "deletion": 941,
+        "addition": 242
+      }
+    }
+  }
+}

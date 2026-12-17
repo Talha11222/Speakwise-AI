@@ -1,0 +1,16 @@
+{
+  "train": {
+    "utterances_aligned": 1800,
+    "alignment_failures": 0,
+    "phones_audited": 57758,
+    "midpoint_in_human_interval_rate": 0.8282315869663077,
+    "mean_boundary_error_ms": 36.70435015214707
+  },
+  "val": {
+    "utterances_aligned": 899,
+    "alignment_failures": 0,
+    "phones_audited": 29126,
+    "midpoint_in_human_interval_rate": 0.8274737348073886,
+    "mean_boundary_error_ms": 37.694473041406795
+  }
+}
