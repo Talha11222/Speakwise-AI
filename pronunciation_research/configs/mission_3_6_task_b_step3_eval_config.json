@@ -1,0 +1,83 @@
+{
+  "mission": "mission_3_6_task_b_step3",
+  "version": "1.0.0",
+  "norm_version": "l2arctic-arpabet39-v1",
+  "winning_architecture": "bilstm",
+  "drive_paths": {
+    "step1_cache_dir": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/task_b_outputs/step1_alignment_and_gop/cached_features",
+    "step1_baseline_report": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/task_b_outputs/step1_alignment_and_gop/step1_zero_shot_gop_baseline_report.json",
+    "step2_checkpoints_dir": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/task_b_outputs/step2_head_training/checkpoints",
+    "step2_val_report": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/task_b_outputs/step2_head_training/step2_val_comparison_report.json",
+    "bundle_tar_gz": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/colab_bundles/l2_arctic_task_b_colab_bundle.tar.gz",
+    "step3_output_dir": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/task_b_outputs/step3_final_eval_and_cv",
+    "cv_checkpoints_dir": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/task_b_outputs/step3_final_eval_and_cv/cv_checkpoints",
+    "scenario_b_checkpoints_dir": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/task_b_outputs/step3_final_eval_and_cv/scenario_b_checkpoints",
+    "report_path": "/content/drive/MyDrive/SpeakWiseAI/pronunciation_research/task_b_outputs/step3_final_eval_and_cv/step3_final_test_cv_and_scenariob_report.json"
+  },
+  "step1_schema": {
+    "label_to_id": {
+      "correct": 0,
+      "substitution": 1,
+      "deletion": 2
+    }
+  },
+  "model_hparams": {
+    "vocab_size": 42,
+    "num_segment_samples": 7,
+    "wav2vec_dim": 768,
+    "phone_gop_dim": 9,
+    "boundary_gop_dim": 5,
+    "phone_emb_dim": 32,
+    "acoustic_proj_dim": 224,
+    "boundary_acoustic_proj_dim": 128,
+    "d_model": 256,
+    "bilstm": {
+      "num_layers": 2,
+      "hidden_dim_per_dir": 128,
+      "dropout": 0.2
+    },
+    "head_hidden_dim": 128,
+    "head_dropout": 0.2
+  },
+  "optimization": {
+    "batch_size": 32,
+    "max_epochs": 35,
+    "early_stopping_patience": 7,
+    "lr": 0.001,
+    "weight_decay": 0.01,
+    "warmup_ratio": 0.1,
+    "grad_clip_norm": 1.0,
+    "focal_gamma_b1": 2.0,
+    "focal_gamma_b2": 2.0,
+    "b1_class_weight_mode": "inv_sqrt",
+    "b2_focal_alpha": 0.85,
+    "loss_weight_b1": 1.0,
+    "loss_weight_b2": 1.0,
+    "feature_zscore_clip": 10.0,
+    "selection_metric": "composite_val_score"
+  },
+  "part_a_locked_test": {
+    "seeds": [42, 123, 777],
+    "evaluate_ensemble": true
+  },
+  "part_b_4fold_cv": {
+    "speaker_blocks": {
+      "B0": ["ASI", "EBVS", "HJK", "HQTV", "LXC", "SKA"],
+      "B1": ["ABA", "BWC", "HKK", "MBMPS", "PNV", "SVBI"],
+      "B2": ["ERMS", "NCC", "RRBI", "THV", "YBAA", "YDCK"],
+      "B3": ["NJS", "TLV", "TNI", "TXHC", "YKWK", "ZHAA"]
+    },
+    "cyclic_folds": {
+      "fold_0": {"test": ["B0"], "val": ["B1"], "train": ["B2", "B3"]},
+      "fold_1": {"test": ["B1"], "val": ["B2"], "train": ["B3", "B0"]},
+      "fold_2": {"test": ["B2"], "val": ["B3"], "train": ["B0", "B1"]},
+      "fold_3": {"test": ["B3"], "val": ["B0"], "train": ["B1", "B2"]}
+    },
+    "seed": 42
+  },
+  "part_c_scenario_b": {
+    "seeds": [42, 123, 777],
+    "require_disjoint_speakers": true,
+    "require_disjoint_prompts": true
+  }
+}
