@@ -175,6 +175,10 @@ class TurnPronunciationMetricsSchema(BaseModel):
     max_phone_error_prob: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_addition_prob: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     provisional_accuracy_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    task_a_accuracy_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    task_a_prosodic_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    task_a_total_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    task_a_model_version: Optional[str] = Field(default=None, max_length=64)
     inference_latency_ms: Optional[float] = Field(default=None, ge=0.0)
     phone_issues: list[PronunciationPhoneIssueSchema] = Field(default_factory=list, max_length=64)
     boundary_issues: list[PronunciationBoundaryIssueSchema] = Field(default_factory=list, max_length=32)
@@ -186,6 +190,9 @@ class TurnPronunciationMetricsSchema(BaseModel):
         "max_phone_error_prob",
         "max_addition_prob",
         "provisional_accuracy_score",
+        "task_a_accuracy_score",
+        "task_a_prosodic_score",
+        "task_a_total_score",
         "inference_latency_ms",
     )
     @classmethod

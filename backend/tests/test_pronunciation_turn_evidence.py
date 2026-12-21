@@ -398,3 +398,50 @@ def test_transcribe_pronunciation_timeout_and_error_degrade_safely(monkeypatch):
     assert parsed2.pronunciation_metrics is not None
     assert parsed2.pronunciation_metrics.status == "FAILED"
     assert "RuntimeError" in (parsed2.pronunciation_metrics.unavailable_reason or "")
+
+
+def test_g2p_stress_preservation_and_real_audio_task_a_plus_b_smoke():
+    from pathlib import Path
+    from app.services.pronunciation_inference import OfflineSafeG2PResolver, TaskBPronunciationService
+
+    lex_path = (
+        Path(__file__).resolve().parents[2]
+        / "pronunciation_research"
+        / "datasets"
+        / "speechocean762"
+        / "extracted"
+        / "speechocean762"
+        / "resource"
+        / "lexicon.txt"
+    )
+    valid_phones = {
+        "AA", "AE", "AH", "AO", "AW", "AY", "B", "CH", "D", "DH", "EH", "ER", "EY",
+        "F", "G", "HH", "IH", "IY", "JH", "K", "L", "M", "N", "NG", "OW", "OY", "P",
+        "R", "S", "SH", "T", "TH", "UH", "UW", "V", "W", "Y", "Z", "ZH",
+    }
+    g2p = OfflineSafeG2PResolver(valid_phones=valid_phones, lexicon_path=lex_path)
+    stressed = g2p.word_to_phones_with_stress("BEAR")
+    assert len(stressed) == 3
+    assert stressed[0][0] == "B" and stressed[0][1] is None
+    assert stressed[1][0] == "EH" and stressed[1][1] in (0, 1, 2)
+
+    wav_path = (
+        Path(__file__).resolve().parents[2]
+        / "pronunciation_research"
+        / "datasets"
+        / "speechocean762"
+        / "extracted"
+        / "speechocean762"
+        / "WAVE"
+        / "SPEAKER0001"
+        / "000010011.WAV"
+    )
+    svc = TaskBPronunciationService()
+    res = svc.infer_wav_bytes(wav_path.read_bytes(), "WE CALL IT BEAR")
+    assert res.status == "SCORED"
+    assert res.task_a_accuracy_score is not None and 0.0 <= res.task_a_accuracy_score <= 100.0
+    assert res.task_a_prosodic_score is not None and 0.0 <= res.task_a_prosodic_score <= 100.0
+    assert res.task_a_total_score is not None and 0.0 <= res.task_a_total_score <= 100.0
+    assert res.task_a_model_version == "task_a_a3_3seed_v1"
+    assert "task_a_ensemble_ms" in res.timings_ms
+

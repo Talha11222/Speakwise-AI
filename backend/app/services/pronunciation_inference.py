@@ -34,11 +34,18 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CHECKPOINTS_DIR = REPO_ROOT / "pronunciation_research" / "checkpoints"
 DEFAULT_CTC_DIR = DEFAULT_CHECKPOINTS_DIR / "best_ctc_foundation"
 DEFAULT_BILSTM_DIR = DEFAULT_CHECKPOINTS_DIR / "task_b_bilstm"
+DEFAULT_TASK_A_DIR = DEFAULT_CHECKPOINTS_DIR / "task_a_a3"
 DEFAULT_BILSTM_FILENAMES = (
     "bilstm_seed42_best.pt",
     "bilstm_seed123_best.pt",
     "bilstm_seed777_best.pt",
 )
+DEFAULT_TASK_A_FILENAMES = (
+    "a3_seed42_best.pt",
+    "a3_seed123_best.pt",
+    "a3_seed777_best.pt",
+)
+TASK_A_MODEL_VERSION = "task_a_a3_3seed_v1"
 
 PHONE_ID_START = 3
 PHONE_ID_END = 42  # exclusive (IDs 3..41 are 39 stress-stripped ARPAbet phones)
@@ -120,6 +127,10 @@ class PronunciationInferenceResult:
     words: list[WordPronunciationSummary] = field(default_factory=list)
     timings_ms: dict[str, float] = field(default_factory=dict)
     reason: Optional[str] = None
+    task_a_accuracy_score: Optional[float] = None
+    task_a_prosodic_score: Optional[float] = None
+    task_a_total_score: Optional[float] = None
+    task_a_model_version: Optional[str] = None
 
 
 class TaskBDualHeadModel(nn.Module):
@@ -223,6 +234,111 @@ class TaskBDualHeadModel(nn.Module):
         return logits_b1, logits_b2
 
 
+def _pool_phones_to_words(
+    phone_repr: torch.Tensor,
+    word_indices: torch.Tensor,
+    phone_mask: torch.Tensor,
+    w_max: int,
+) -> torch.Tensor:
+    B, _, D = phone_repr.shape
+    masked_repr = phone_repr * phone_mask.unsqueeze(-1).float()
+    word_sum = torch.zeros((B, w_max, D), device=phone_repr.device, dtype=phone_repr.dtype)
+    word_cnt = torch.zeros((B, w_max, 1), device=phone_repr.device, dtype=phone_repr.dtype)
+    idx_exp = word_indices.clamp(0, w_max - 1).unsqueeze(-1).expand(-1, -1, D)
+    word_sum.scatter_add_(1, idx_exp, masked_repr)
+    word_cnt.scatter_add_(
+        1,
+        word_indices.clamp(0, w_max - 1).unsqueeze(-1),
+        phone_mask.unsqueeze(-1).float(),
+    )
+    return word_sum / word_cnt.clamp(min=1.0)
+
+
+class SinusoidalPositionalEncoding(nn.Module):
+    def __init__(self, d_model: int, max_len: int = 256):
+        super().__init__()
+        pe = torch.zeros(max_len, d_model)
+        pos = torch.arange(0, max_len, dtype=torch.float32).unsqueeze(1)
+        div = torch.exp(
+            torch.arange(0, d_model, 2, dtype=torch.float32) * (-math.log(10000.0) / d_model)
+        )
+        pe[:, 0::2] = torch.sin(pos * div)
+        pe[:, 1::2] = torch.cos(pos * div)
+        self.register_buffer("pe", pe.unsqueeze(0))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x + self.pe[:, : x.size(1), :]
+
+
+class TaskAModelA3(nn.Module):
+    """Self-contained GOPT-inspired Task A A3 Transformer (`strict=True` checkpoint compatible)."""
+
+    def __init__(self, phone_loss: str = "huber", d_model: int = 128, num_layers: int = 2):
+        super().__init__()
+        self.phone_loss = phone_loss
+        self.emb_proj = nn.Sequential(
+            nn.LayerNorm(768), nn.Linear(768, d_model), nn.GELU(), nn.Dropout(0.2)
+        )
+        self.phone_emb = nn.Embedding(42, 16)
+        self.fuse = nn.Sequential(
+            nn.Linear(d_model + 12 + 16, d_model),
+            nn.LayerNorm(d_model),
+            nn.GELU(),
+            nn.Dropout(0.2),
+        )
+        self.pos_enc = SinusoidalPositionalEncoding(d_model, max_len=256)
+        self.cls_tokens = nn.Parameter(torch.randn(1, 3, d_model) * 0.02)
+        enc_layer = nn.TransformerEncoderLayer(
+            d_model=d_model,
+            nhead=4,
+            dim_feedforward=256,
+            dropout=0.2,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+        self.transformer = nn.TransformerEncoder(enc_layer, num_layers=num_layers)
+        phone_out_dim = 2 if phone_loss == "coral" else 1
+        self.phone_head = nn.Sequential(
+            nn.Linear(d_model, 64), nn.GELU(), nn.Dropout(0.2), nn.Linear(64, phone_out_dim)
+        )
+        self.word_acc_head = nn.Sequential(
+            nn.Linear(d_model, 64), nn.GELU(), nn.Dropout(0.2), nn.Linear(64, 1)
+        )
+        self.word_stress_head = nn.Sequential(
+            nn.Linear(d_model, 64), nn.GELU(), nn.Dropout(0.2), nn.Linear(64, 1)
+        )
+        self.sent_heads = nn.ModuleList(
+            [
+                nn.Sequential(nn.Linear(d_model, 64), nn.GELU(), nn.Dropout(0.2), nn.Linear(64, 1))
+                for _ in range(3)
+            ]
+        )
+
+    def forward(
+        self,
+        phone_embeddings: torch.Tensor,
+        gop_features: torch.Tensor,
+        canonical_phone_ids: torch.Tensor,
+        phone_mask: torch.Tensor,
+    ) -> torch.Tensor:
+        """Returns `[accuracy, prosodic, total]` normalized `[0, 1]` sentence predictions `(B, 3)`."""
+        B = phone_embeddings.shape[0]
+        ac = self.emb_proj(phone_embeddings)
+        x = self.fuse(
+            torch.cat([ac, gop_features, self.phone_emb(canonical_phone_ids)], dim=-1)
+        )
+        x = self.pos_enc(x)
+        seq = torch.cat([self.cls_tokens.expand(B, -1, -1), x], dim=1)
+        cls_mask = torch.ones((B, 3), device=x.device, dtype=torch.bool)
+        full_mask = torch.cat([cls_mask, phone_mask], dim=1)
+        out = self.transformer(seq, src_key_padding_mask=~full_mask)
+        cls_out = out[:, :3, :]
+        return torch.sigmoid(
+            torch.cat([self.sent_heads[k](cls_out[:, k, :]) for k in range(3)], dim=-1)
+        )
+
+
 class OfflineSafeG2PResolver:
     """
     Converts English words into stress-stripped 39-phone ARPAbet sequences.
@@ -233,7 +349,7 @@ class OfflineSafeG2PResolver:
 
     def __init__(self, valid_phones: set[str], lexicon_path: Optional[Path] = None):
         self._valid_phones = valid_phones
-        self._lexicon: dict[str, list[str]] = {}
+        self._lexicon: dict[str, list[tuple[str, Optional[int]]]] = {}
         self._g2p_full: Any = None
         self._g2p_neural: Any = None
 
@@ -248,10 +364,10 @@ class OfflineSafeG2PResolver:
             if len(parts) < 2:
                 continue
             word = parts[0].lower()
-            phones = [self._strip_stress(p) for p in parts[1:]]
-            phones = [p for p in phones if p in self._valid_phones]
-            if phones and word not in self._lexicon:
-                self._lexicon[word] = phones
+            parsed = [self._strip_stress_with_digit(p) for p in parts[1:]]
+            filtered = [(cp, st) for cp, st in parsed if cp in self._valid_phones]
+            if filtered and word not in self._lexicon:
+                self._lexicon[word] = filtered
 
     def _init_g2p(self) -> None:
         try:
@@ -303,7 +419,15 @@ class OfflineSafeG2PResolver:
     def _strip_stress(phone: str) -> str:
         return STRESS_DIGIT_RE.sub("", phone.strip().upper())
 
-    def word_to_phones(self, word: str) -> list[str]:
+    @staticmethod
+    def _strip_stress_with_digit(phone: str) -> tuple[str, Optional[int]]:
+        clean = phone.strip().upper()
+        m = STRESS_DIGIT_RE.search(clean)
+        if m:
+            return STRESS_DIGIT_RE.sub("", clean), int(m.group(0))
+        return clean, None
+
+    def word_to_phones_with_stress(self, word: str) -> list[tuple[str, Optional[int]]]:
         clean = word.lower().strip()
         if not clean:
             return []
@@ -318,8 +442,15 @@ class OfflineSafeG2PResolver:
             if alpha_only:
                 raw_phones = list(self._g2p_neural.predict(alpha_only))
 
-        mapped = [self._strip_stress(p) for p in raw_phones]
-        return [p for p in mapped if p in self._valid_phones]
+        out: list[tuple[str, Optional[int]]] = []
+        for p in raw_phones:
+            cp, st = self._strip_stress_with_digit(p)
+            if cp in self._valid_phones:
+                out.append((cp, st))
+        return out
+
+    def word_to_phones(self, word: str) -> list[str]:
+        return [cp for cp, _ in self.word_to_phones_with_stress(word)]
 
 
 def decode_wav_bytes_to_16khz_mono(wav_bytes: bytes) -> tuple[np.ndarray, float]:
@@ -443,21 +574,26 @@ def viterbi_ctc_forced_align(
 
 
 class TaskBPronunciationService:
-    """Thread-safe lazy CPU inference wrapper for Task B pronunciation assessment."""
+    """Thread-safe lazy CPU inference wrapper for Task B + Task A pronunciation assessment."""
 
     def __init__(
         self,
         ctc_model_dir: Optional[Path] = None,
         bilstm_dir: Optional[Path] = None,
         bilstm_filenames: tuple[str, ...] = DEFAULT_BILSTM_FILENAMES,
+        task_a_dir: Optional[Path] = None,
+        task_a_filenames: tuple[str, ...] = DEFAULT_TASK_A_FILENAMES,
         min_error_prob: float = 0.55,
     ):
         env_ctc = os.environ.get("PRONUNCIATION_CTC_MODEL_DIR", "").strip()
         env_bilstm = os.environ.get("PRONUNCIATION_BILSTM_DIR", "").strip()
+        env_task_a = os.environ.get("PRONUNCIATION_TASK_A_DIR", "").strip()
 
         self.ctc_model_dir = Path(env_ctc) if env_ctc else (ctc_model_dir or DEFAULT_CTC_DIR)
         self.bilstm_dir = Path(env_bilstm) if env_bilstm else (bilstm_dir or DEFAULT_BILSTM_DIR)
         self.bilstm_filenames = bilstm_filenames
+        self.task_a_dir = Path(env_task_a) if env_task_a else (task_a_dir or DEFAULT_TASK_A_DIR)
+        self.task_a_filenames = task_a_filenames
         self.min_error_prob = float(min_error_prob)
 
         self._loaded = False
@@ -465,6 +601,7 @@ class TaskBPronunciationService:
         self._id_to_token: dict[int, str] = {}
         self._ctc_model: Optional[Wav2Vec2ForCTC] = None
         self._bilstm_models: list[tuple[TaskBDualHeadModel, dict[str, torch.Tensor], dict[str, torch.Tensor], float]] = []
+        self._task_a_models: list[tuple[TaskAModelA3, dict[str, torch.Tensor]]] = []
         self._ensemble_b2_threshold: float = 0.5
         self._g2p: Optional[OfflineSafeG2PResolver] = None
 
@@ -525,21 +662,43 @@ class TaskBPronunciationService:
 
         self._bilstm_models = models
         self._ensemble_b2_threshold = float(sum(thresholds) / len(thresholds))
+
+        task_a_models: list[tuple[TaskAModelA3, dict[str, torch.Tensor]]] = []
+        task_a_paths = [self.task_a_dir / fname for fname in self.task_a_filenames]
+        if all(p.is_file() for p in task_a_paths):
+            for ckpt_path in task_a_paths:
+                ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+                a3_model = TaskAModelA3(phone_loss=ckpt.get("phone_loss", "huber"))
+                a3_model.load_state_dict(ckpt["model_state_dict"], strict=True)
+                a3_model.eval()
+                for p in a3_model.parameters():
+                    p.requires_grad_(False)
+                task_a_models.append((a3_model, ckpt["gop_scaler"]))
+        else:
+            logger.warning(
+                "Task A A3 checkpoints not found under %s; degrading gracefully to Task B-only.",
+                self.task_a_dir,
+            )
+        self._task_a_models = task_a_models
         self._loaded = True
 
-    def _transcript_to_phones(self, transcript: str) -> tuple[list[str], list[int], list[tuple[int, str]]]:
+    def _transcript_to_phones(
+        self, transcript: str
+    ) -> tuple[list[str], list[int], list[tuple[int, str]], list[float]]:
         assert self._g2p is not None
         tokens = WORD_TOKEN_RE.findall(transcript)
         phones: list[str] = []
         phone_ids: list[int] = []
         word_refs: list[tuple[int, str]] = []
+        stress_flags: list[float] = []
         for w_idx, w in enumerate(tokens):
-            w_phones = self._g2p.word_to_phones(w)
-            for p in w_phones:
+            w_phones = self._g2p.word_to_phones_with_stress(w)
+            for p, st in w_phones:
                 phones.append(p)
                 phone_ids.append(self._vocab[p])
                 word_refs.append((w_idx, w))
-        return phones, phone_ids, word_refs
+                stress_flags.append(-1.0 if st is None else float(st))
+        return phones, phone_ids, word_refs, stress_flags
 
     @staticmethod
     def _extract_features(
@@ -547,8 +706,9 @@ class TaskBPronunciationService:
         hidden: torch.Tensor,
         canonical_ids: list[int],
         spans: list[tuple[int, int]],
+        stress_flags: list[float],
         ctx_half: int = 2,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, list[int]]:
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, list[int], torch.Tensor, torch.Tensor]:
         T = int(log_probs.shape[0])
         L = len(canonical_ids)
         probs = log_probs.exp()
@@ -564,11 +724,14 @@ class TaskBPronunciationService:
 
         phone_hidden = torch.zeros((L, 7, 768), dtype=torch.float32)
         phone_scalars = torch.zeros((L, 9), dtype=torch.float32)
+        task_a_gop = torch.zeros((L, 12), dtype=torch.float32)
+        task_a_emb = torch.zeros((L, 768), dtype=torch.float32)
         top_alt_ids: list[int] = []
 
         for i, (s, e) in enumerate(spans):
             sample_idx = torch.linspace(s, e, steps=7).round().long().clamp(0, T - 1)
             phone_hidden[i] = hidden[sample_idx].to(torch.float32)
+            task_a_emb[i] = hidden[s : e + 1].mean(dim=0).to(torch.float32)
 
             cid = canonical_ids[i]
             seg_lp_c = log_probs[s : e + 1, cid]
@@ -586,12 +749,30 @@ class TaskBPronunciationService:
             mean_blank = float(blank_probs[s : e + 1].mean().item())
             max_c_prob = float(seg_lp_c.exp().max().item())
             mean_ent = float(frame_entropy[s : e + 1].mean().item())
+            dur_f = float(e - s + 1)
             dur_log = math.log1p(e - s + 1)
-            rel_dur = float(e - s + 1) / mean_dur
+            rel_dur = dur_f / mean_dur
             top1_match = float((argmax_phone_id[s : e + 1] == cid).float().mean().item())
 
             phone_scalars[i] = torch.tensor(
                 [gop_max, gop_margin, gop_std, mean_blank, max_c_prob, mean_ent, dur_log, rel_dur, top1_match],
+                dtype=torch.float32,
+            )
+            task_a_gop[i] = torch.tensor(
+                [
+                    float(seg_lp_c.mean().item()),
+                    float(seg_max_lp.max().item()),
+                    gop_max,
+                    gop_margin,
+                    mean_ent,
+                    mean_blank,
+                    dur_f,
+                    dur_f * FRAME_STRIDE_SEC,
+                    float(s) / float(max(T, 1)),
+                    float(e + 1) / float(max(T, 1)),
+                    float(cid),
+                    stress_flags[i],
+                ],
                 dtype=torch.float32,
             )
 
@@ -623,7 +804,7 @@ class TaskBPronunciationService:
                 dtype=torch.float32,
             )
 
-        return phone_hidden, phone_scalars, boundary_hidden, boundary_scalars, top_alt_ids
+        return phone_hidden, phone_scalars, boundary_hidden, boundary_scalars, top_alt_ids, task_a_gop, task_a_emb
 
     def infer_wav_bytes(
         self,
@@ -648,7 +829,7 @@ class TaskBPronunciationService:
                 reason="Audio too short for CTC pronunciation inference.",
             )
 
-        phones, phone_ids, word_refs = self._transcript_to_phones(transcript)
+        phones, phone_ids, word_refs, stress_flags = self._transcript_to_phones(transcript)
         if not phone_ids:
             return PronunciationInferenceResult(
                 status="UNAVAILABLE",
@@ -685,8 +866,8 @@ class TaskBPronunciationService:
                 reason=f"CTC forced alignment failed (T={T}, L={len(phone_ids)}).",
             )
 
-        p_hid, p_scal, b_hid, b_scal, top_alt_ids = self._extract_features(
-            log_probs, hidden, phone_ids, spans
+        p_hid, p_scal, b_hid, b_scal, top_alt_ids, task_a_gop, task_a_emb = self._extract_features(
+            log_probs, hidden, phone_ids, spans, stress_flags
         )
         t_align1 = time.perf_counter()
 
@@ -709,6 +890,34 @@ class TaskBPronunciationService:
         ens_pb1 /= n_models
         ens_pb2 /= n_models
         t_bi1 = time.perf_counter()
+
+        t_a0 = time.perf_counter()
+        task_a_acc: Optional[float] = None
+        task_a_pros: Optional[float] = None
+        task_a_tot: Optional[float] = None
+        task_a_ver: Optional[str] = None
+        if self._task_a_models:
+            a3_len = min(len(phone_ids), 256)
+            a3_emb_b = task_a_emb[:a3_len].unsqueeze(0)
+            a3_cid_b = cid_tensor[:, :a3_len]
+            a3_mask_b = torch.ones((1, a3_len), dtype=torch.bool)
+            ens_a3 = torch.zeros((3,), dtype=torch.float32)
+            with torch.no_grad():
+                for a3_model, gop_scaler in self._task_a_models:
+                    gop_scaled = task_a_gop[:a3_len].clone()
+                    gop_scaled[:, :10] = (
+                        (gop_scaled[:, :10] - gop_scaler["mean"].float())
+                        / gop_scaler["std"].float()
+                    ).clamp(-10.0, 10.0)
+                    sent_pred = a3_model(a3_emb_b, gop_scaled.unsqueeze(0), a3_cid_b, a3_mask_b)
+                    ens_a3 += sent_pred[0]
+            ens_a3 = (ens_a3 / float(len(self._task_a_models))).clamp(0.0, 1.0)
+            if torch.isfinite(ens_a3).all():
+                task_a_acc = round(float(ens_a3[0].item()) * 100.0, 2)
+                task_a_pros = round(float(ens_a3[1].item()) * 100.0, 2)
+                task_a_tot = round(float(ens_a3[2].item()) * 100.0, 2)
+                task_a_ver = TASK_A_MODEL_VERSION
+        t_a1 = time.perf_counter()
 
         lbl_names = ("correct", "substitution", "deletion")
         phone_preds: list[PhonePrediction] = []
@@ -784,6 +993,11 @@ class TaskBPronunciationService:
                 "ctc_ms": round((t_ctc1 - t_ctc0) * 1000.0, 2),
                 "align_and_features_ms": round((t_align1 - t_align0) * 1000.0, 2),
                 "bilstm_ensemble_ms": round((t_bi1 - t_bi0) * 1000.0, 2),
+                "task_a_ensemble_ms": round((t_a1 - t_a0) * 1000.0, 2),
                 "total_ms": round((t_end - t0) * 1000.0, 2),
             },
+            task_a_accuracy_score=task_a_acc,
+            task_a_prosodic_score=task_a_pros,
+            task_a_total_score=task_a_tot,
+            task_a_model_version=task_a_ver,
         )

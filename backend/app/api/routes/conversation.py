@@ -55,13 +55,14 @@ router = APIRouter(tags=["conversation"])
 logger = logging.getLogger(__name__)
 
 _PRONUNCIATION_SERVICE_LOCK = threading.Lock()
-_PRONUNCIATION_SERVICE_CACHE: dict[tuple[str, str, float], Any] = {}
+_PRONUNCIATION_SERVICE_CACHE: dict[tuple[str, str, str, float], Any] = {}
 
 
 def _get_pronunciation_service(settings: Settings) -> Any:
     key = (
         settings.pronunciation_ctc_model_dir.strip(),
         settings.pronunciation_bilstm_dir.strip(),
+        settings.pronunciation_task_a_dir.strip(),
         float(settings.pronunciation_min_error_prob),
     )
     with _PRONUNCIATION_SERVICE_LOCK:
@@ -73,7 +74,8 @@ def _get_pronunciation_service(settings: Settings) -> Any:
         service = TaskBPronunciationService(
             ctc_model_dir=Path(key[0]) if key[0] else None,
             bilstm_dir=Path(key[1]) if key[1] else None,
-            min_error_prob=key[2],
+            task_a_dir=Path(key[2]) if key[2] else None,
+            min_error_prob=key[3],
         )
         _PRONUNCIATION_SERVICE_CACHE[key] = service
         return service
@@ -183,6 +185,10 @@ def _map_pronunciation_result_to_schema(
         max_phone_error_prob=max_err,
         max_addition_prob=max_add,
         provisional_accuracy_score=provisional_acc,
+        task_a_accuracy_score=getattr(result, "task_a_accuracy_score", None),
+        task_a_prosodic_score=getattr(result, "task_a_prosodic_score", None),
+        task_a_total_score=getattr(result, "task_a_total_score", None),
+        task_a_model_version=getattr(result, "task_a_model_version", None),
         inference_latency_ms=latency_ms,
         phone_issues=capped_phone_issues,
         boundary_issues=capped_boundary_issues,

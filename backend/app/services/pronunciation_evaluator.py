@@ -126,6 +126,11 @@ def evaluate_committed_pronunciation_evidence(
     total_subs = 0
     total_dels = 0
     total_adds = 0
+    task_a_phone_weight = 0
+    task_a_acc_weighted = 0.0
+    task_a_pros_weighted = 0.0
+    task_a_tot_weighted = 0.0
+    task_a_version: Optional[str] = None
     phone_error_counter: Counter[str] = Counter()
     word_error_counter: Counter[str] = Counter()
     model_version = PRONUNCIATION_MODEL_VERSION
@@ -139,6 +144,18 @@ def evaluate_committed_pronunciation_evidence(
         total_subs += pm.substitution_count
         total_dels += pm.deletion_count
         total_adds += pm.addition_count
+        if (
+            pm.task_a_total_score is not None
+            and pm.task_a_accuracy_score is not None
+            and pm.task_a_prosodic_score is not None
+        ):
+            w = pm.phone_count
+            task_a_phone_weight += w
+            task_a_acc_weighted += w * pm.task_a_accuracy_score
+            task_a_pros_weighted += w * pm.task_a_prosodic_score
+            task_a_tot_weighted += w * pm.task_a_total_score
+            if pm.task_a_model_version:
+                task_a_version = pm.task_a_model_version
         for issue in pm.phone_issues:
             phone_error_counter[issue.phone] += 1
         for w in pm.flagged_words:
@@ -146,7 +163,18 @@ def evaluate_committed_pronunciation_evidence(
 
     weighted_errors = total_subs + total_dels + 0.5 * total_adds
     weighted_rate = weighted_errors / float(max(total_phones, 1))
-    score = round(max(0.0, min(100.0, 100.0 * (1.0 - weighted_rate))), 1)
+    has_task_a = task_a_phone_weight > 0
+
+    if has_task_a:
+        task_a_acc = round(max(0.0, min(100.0, task_a_acc_weighted / task_a_phone_weight)), 1)
+        task_a_pros = round(max(0.0, min(100.0, task_a_pros_weighted / task_a_phone_weight)), 1)
+        score = round(max(0.0, min(100.0, task_a_tot_weighted / task_a_phone_weight)), 1)
+        if task_a_version:
+            model_version = f"{model_version}+{task_a_version}"
+    else:
+        task_a_acc = None
+        task_a_pros = None
+        score = round(max(0.0, min(100.0, 100.0 * (1.0 - weighted_rate))), 1)
 
     confidence = _compute_confidence(
         usable_count=usable_count,
@@ -168,6 +196,14 @@ def evaluate_committed_pronunciation_evidence(
         strengths.append(
             f"Strong overall segmental accuracy across {usable_count} evaluated turn(s)."
         )
+
+    if task_a_pros is not None:
+        if task_a_pros >= 80.0:
+            strengths.append("Natural speech rhythm, stress, and intonation across turns.")
+        elif task_a_pros < 70.0:
+            areas.append(
+                f"Work on natural rhythm, word stress, and intonation (prosody {task_a_pros:.1f}/100)."
+            )
 
     if total_adds == 0:
         strengths.append("No extra inserted sounds detected between phonemes.")
@@ -191,10 +227,17 @@ def evaluate_committed_pronunciation_evidence(
             f"Articulate word endings and unstressed consonants clearly ({total_dels} deletion(s) detected)."
         )
 
-    summary = (
-        f"Evaluated {total_phones} phonemes across {usable_count}/{committed_count} committed turn(s): "
-        f"{total_subs} substitution(s), {total_dels} deletion(s), {total_adds} addition(s)."
-    )
+    if has_task_a:
+        summary = (
+            f"Holistic accuracy {task_a_acc:.1f}/100, prosody {task_a_pros:.1f}/100; "
+            f"evaluated {total_phones} phonemes across {usable_count}/{committed_count} committed turn(s): "
+            f"{total_subs} substitution(s), {total_dels} deletion(s), {total_adds} addition(s)."
+        )
+    else:
+        summary = (
+            f"Evaluated {total_phones} phonemes across {usable_count}/{committed_count} committed turn(s): "
+            f"{total_subs} substitution(s), {total_dels} deletion(s), {total_adds} addition(s)."
+        )
     if status == "LOW_CONFIDENCE":
         summary += " Confidence is limited due to brief speaking evidence."
 

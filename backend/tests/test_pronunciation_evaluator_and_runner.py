@@ -404,3 +404,64 @@ def test_runner_populates_checkpoints_reuses_and_isolates_pronunciation():
     assert res_err.report_payload["dimensionResults"][DIMENSION_FLUENCY]["status"] == "SCORED"
     assert res_err.report_payload["dimensionResults"][DIMENSION_PRONUNCIATION]["status"] == "UNAVAILABLE"
     assert res_err.report_payload["dimensionResults"][DIMENSION_PRONUNCIATION]["score"] is None
+
+
+def test_pronunciation_evaluator_task_a_plus_task_b_aggregation():
+    turns = [
+        _committed_turn(
+            "turn_0001",
+            1,
+            evidence=_make_turn_evidence(
+                turn_id="turn_0001",
+                pron_metrics=TurnPronunciationMetricsSchema(
+                    status="SCORED",
+                    phone_count=20,
+                    substitution_count=1,
+                    deletion_count=0,
+                    addition_count=0,
+                    task_a_accuracy_score=80.0,
+                    task_a_prosodic_score=85.0,
+                    task_a_total_score=82.0,
+                    task_a_model_version="task_a_a3_3seed_v1",
+                ),
+            ),
+        ),
+        _committed_turn(
+            "turn_0002",
+            2,
+            evidence=_make_turn_evidence(
+                turn_id="turn_0002",
+                pron_metrics=TurnPronunciationMetricsSchema(
+                    status="SCORED",
+                    phone_count=40,
+                    substitution_count=1,
+                    deletion_count=1,
+                    addition_count=0,
+                    task_a_accuracy_score=74.0,
+                    task_a_prosodic_score=62.0,
+                    task_a_total_score=70.0,
+                    task_a_model_version="task_a_a3_3seed_v1",
+                    flagged_words=["world"],
+                ),
+            ),
+        ),
+    ]
+    res = evaluate_committed_pronunciation_evidence(
+        SessionCommittedEvidenceResult(
+            session_id="sess_0001",
+            uid="user_0001",
+            session_status="COMPLETED",
+            committed_turns=turns,
+            orphan_evidence_count=0,
+            missing_evidence_count=0,
+            malformed_evidence_count=0,
+        )
+    )
+    assert res.status == "SCORED"
+    # Phone-weighted total = (20*82 + 40*70) / 60 = 74.0
+    assert res.score == 74.0
+    # Phone-weighted prosody = (20*85 + 40*62) / 60 = 69.7 (< 70 -> triggers prosody area_to_improve)
+    assert "Holistic accuracy 76.0/100, prosody 69.7/100" in res.evidence_summary
+    assert any("prosody 69.7/100" in a for a in res.areas_to_improve)
+    assert "task_a_a3_3seed_v1" in res.model_version
+
