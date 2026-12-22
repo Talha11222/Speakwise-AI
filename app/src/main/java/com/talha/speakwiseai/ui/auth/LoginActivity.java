@@ -86,14 +86,14 @@ public class LoginActivity extends AppCompatActivity {
             if (resource.getStatus() == Resource.Status.LOADING) {
                 binding.layoutSessionCheck.setVisibility(View.VISIBLE);
                 binding.cardLoginForm.setVisibility(View.GONE);
-                binding.btnGoToRegister.setVisibility(View.GONE);
+                binding.layoutRegisterFooter.setVisibility(View.GONE);
             } else if (resource.getStatus() == Resource.Status.SUCCESS
                     && resource.getData() != null) {
                 navigateToDestination(resource.getData());
             } else if (resource.getStatus() == Resource.Status.ERROR) {
                 binding.layoutSessionCheck.setVisibility(View.GONE);
                 binding.cardLoginForm.setVisibility(View.VISIBLE);
-                binding.btnGoToRegister.setVisibility(View.VISIBLE);
+                binding.layoutRegisterFooter.setVisibility(View.VISIBLE);
                 showError(resource.getMessage());
                 binding.btnRetrySession.setVisibility(View.VISIBLE);
             }

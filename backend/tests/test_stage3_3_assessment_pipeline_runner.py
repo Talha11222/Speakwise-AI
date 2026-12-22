@@ -191,11 +191,16 @@ def test_runner_handles_scored_low_confidence_and_unavailable_with_ordered_lease
     payload = exec_result.report_payload
     assert payload is not None
     assert set(payload.keys()) <= ALLOWED_REPORT_PAYLOAD_FIELDS
-    assert payload["overallScore"] is None
-    assert payload["overallConfidence"] is None
-    assert payload["learningTierRecommendation"] is None
-    assert payload["strengths"] == []
-    assert payload["areasToImprove"] == []
+    if status == "UNAVAILABLE":
+        assert payload["overallScore"] is None
+        assert payload["overallConfidence"] == 0.0
+        assert payload["learningTierRecommendation"] is None
+        assert payload["strengths"] == []
+        assert payload["areasToImprove"] == []
+    else:
+        assert payload["overallScore"] == score
+        assert payload["overallConfidence"] == confidence
+        assert payload["learningTierRecommendation"] is not None
     assert payload["modelVersions"] == {"fluency": FLUENCY_EVALUATOR_VERSION}
 
     fluency_payload = payload["dimensionResults"]["fluency"]
@@ -399,11 +404,11 @@ def test_runner_integrates_cleanly_with_assessment_job_manager_round_trip() -> N
     assert completed_doc["status"] == "COMPLETED"
 
     report = report_dict_to_report_schema(completed_doc)
-    assert report.overall_score is None
-    assert report.overall_confidence is None
-    assert report.learning_tier_recommendation is None
-    assert report.strengths == []
-    assert report.areas_to_improve == []
+    assert report.overall_score == 87.5
+    assert report.overall_confidence == 0.84
+    assert report.learning_tier_recommendation == "ADVANCED"
+    assert isinstance(report.strengths, list)
+    assert isinstance(report.areas_to_improve, list)
     assert "fluency" in report.dimension_results
     assert report.dimension_results["fluency"].score == 87.5
     assert report.dimension_results["fluency"].confidence == 0.84

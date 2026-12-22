@@ -46,9 +46,18 @@ from app.services.fluency_evaluator import (
     evaluate_committed_turn_evidence,
 )
 from app.services.grammar_evaluator import GrammarEvaluator, GrammarProviderError
+from app.services.overall_scorecard import compute_overall_scorecard
 from app.services.pronunciation_evaluator import (
     PRONUNCIATION_EVALUATOR_VERSION,
     PronunciationEvaluator,
+)
+from app.services.coherence_evaluator import (
+    COHERENCE_EVALUATOR_VERSION,
+    CoherenceEvaluator,
+)
+from app.services.vocabulary_evaluator import (
+    VOCABULARY_EVALUATOR_VERSION,
+    VocabularyEvaluator,
 )
 
 logger = logging.getLogger(__name__)
@@ -56,6 +65,8 @@ logger = logging.getLogger(__name__)
 DIMENSION_FLUENCY = "fluency"
 DIMENSION_GRAMMAR = "grammar"
 DIMENSION_PRONUNCIATION = "pronunciation"
+DIMENSION_VOCABULARY = "vocabulary"
+DIMENSION_COHERENCE = "coherence"
 VALID_REUSABLE_DIMENSION_STATUSES = frozenset({"SCORED", "LOW_CONFIDENCE"})
 _NON_MODEL_PROVIDER_VERSIONS = frozenset({"none", "uninitialized"})
 
@@ -167,6 +178,10 @@ class AssessmentPipelineRunner:
         grammar_evaluator_version: str = GRAMMAR_EVALUATOR_VERSION,
         pronunciation_evaluator: Optional[PronunciationEvaluator] = None,
         pronunciation_evaluator_version: str = PRONUNCIATION_EVALUATOR_VERSION,
+        vocabulary_evaluator: Optional[VocabularyEvaluator] = None,
+        vocabulary_evaluator_version: str = VOCABULARY_EVALUATOR_VERSION,
+        coherence_evaluator: Optional[CoherenceEvaluator] = None,
+        coherence_evaluator_version: str = COHERENCE_EVALUATOR_VERSION,
     ) -> None:
         self._fluency_evaluator = fluency_evaluator
         self._grammar_evaluator = grammar_evaluator
@@ -175,6 +190,10 @@ class AssessmentPipelineRunner:
         self._grammar_evaluator_version = grammar_evaluator_version
         self._pronunciation_evaluator = pronunciation_evaluator
         self._pronunciation_evaluator_version = pronunciation_evaluator_version
+        self._vocabulary_evaluator = vocabulary_evaluator
+        self._vocabulary_evaluator_version = vocabulary_evaluator_version
+        self._coherence_evaluator = coherence_evaluator
+        self._coherence_evaluator_version = coherence_evaluator_version
 
     def _resolve_evidence_service(self) -> Optional[FirestoreEvidenceService]:
         if self._evidence_service is not None:
@@ -247,6 +266,30 @@ class AssessmentPipelineRunner:
             )
         )
 
+        existing_valid_vocabulary = _extract_valid_existing_dimension(
+            merged_dimensions.get(DIMENSION_VOCABULARY)
+        )
+        reuse_vocabulary = (
+            self._vocabulary_evaluator is None
+            or (
+                existing_valid_vocabulary is not None
+                and existing_valid_vocabulary["evaluatorVersion"]
+                == self._vocabulary_evaluator_version
+            )
+        )
+
+        existing_valid_coherence = _extract_valid_existing_dimension(
+            merged_dimensions.get(DIMENSION_COHERENCE)
+        )
+        reuse_coherence = (
+            self._coherence_evaluator is None
+            or (
+                existing_valid_coherence is not None
+                and existing_valid_coherence["evaluatorVersion"]
+                == self._coherence_evaluator_version
+            )
+        )
+
         # Load committed session evidence ONCE when needed by any real evaluator.
         shared_evidence: Optional[SessionCommittedEvidenceResult] = None
         evidence_service = self._resolve_evidence_service()
@@ -255,13 +298,23 @@ class AssessmentPipelineRunner:
         need_pronunciation = (
             self._pronunciation_evaluator is not None and not reuse_pronunciation
         )
+        need_vocabulary = (
+            self._vocabulary_evaluator is not None and not reuse_vocabulary
+        )
+        need_coherence = (
+            self._coherence_evaluator is not None and not reuse_coherence
+        )
         use_shared_for_fluency = (
             need_fluency
             and type(self._fluency_evaluator) is FluencyEvaluator
             and evidence_service is not None
         )
         if (
-            use_shared_for_fluency or need_grammar or need_pronunciation
+            use_shared_for_fluency
+            or need_grammar
+            or need_pronunciation
+            or need_vocabulary
+            or need_coherence
         ) and evidence_service is not None:
             # Ownership/not-found/Firestore errors propagate immediately.
             shared_evidence = evidence_service.load_committed_turn_evidence(
@@ -464,17 +517,192 @@ class AssessmentPipelineRunner:
             if pron_model_version:
                 merged_model_versions[DIMENSION_PRONUNCIATION] = pron_model_version
 
-        # 6. Advance lease to AGGREGATING before returning whitelisted report payload.
+        # 6. Dimension 4: Vocabulary (if configured in runner)
+        if self._vocabulary_evaluator is not None:
+            partial_dims_vocab: dict[str, Any] = {DIMENSION_FLUENCY: fluency_dict}
+            partial_vers_vocab: dict[str, str] = {}
+            if fluency_version:
+                partial_vers_vocab[DIMENSION_FLUENCY] = fluency_version
+            for dim_key in (DIMENSION_GRAMMAR, DIMENSION_PRONUNCIATION):
+                if dim_key in merged_dimensions:
+                    partial_dims_vocab[dim_key] = merged_dimensions[dim_key]
+                if dim_key in merged_model_versions:
+                    partial_vers_vocab[dim_key] = merged_model_versions[dim_key]
+
+            _renew_with_optional_checkpoint(
+                renew_lease,
+                "EVALUATING",
+                partial_dimension_results=partial_dims_vocab,
+                partial_model_versions=partial_vers_vocab or None,
+            )
+
+            if reuse_vocabulary:
+                assert existing_valid_vocabulary is not None
+                vocab_dict = existing_valid_vocabulary
+                vocab_version = existing_valid_vocabulary["evaluatorVersion"]
+            else:
+                try:
+                    if shared_evidence is not None:
+                        vocab_result = self._vocabulary_evaluator.evaluate_committed_evidence(
+                            shared_evidence
+                        )
+                    else:
+                        vocab_result = self._vocabulary_evaluator.evaluate_session(
+                            verified_uid=clean_uid,
+                            session_id=clean_session_id,
+                        )
+                    candidate_vocab = _dimension_result_to_firestore_dict(
+                        vocab_result.to_dimension_result()
+                    )
+                    candidate_vocab_version = vocab_result.evaluator_version
+                except (
+                    SessionNotFoundError,
+                    SessionOwnershipError,
+                    AssessmentLeaseConflictError,
+                ):
+                    raise
+                except Exception as exc:
+                    logger.warning(
+                        "Vocabulary evaluator error isolated in runner for session=%s error=%s",
+                        clean_session_id,
+                        type(exc).__name__,
+                    )
+                    candidate_vocab = _dimension_result_to_firestore_dict(
+                        DimensionResultSchema(
+                            score=None,
+                            confidence=None,
+                            status="UNAVAILABLE",
+                            evidence_summary=(
+                                "Vocabulary evaluation unavailable due to an evaluator error."
+                            ),
+                            strengths=[],
+                            areas_to_improve=[],
+                            evaluator_version=self._vocabulary_evaluator_version,
+                        )
+                    )
+                    candidate_vocab_version = self._vocabulary_evaluator_version
+
+                if (
+                    candidate_vocab["status"] == "UNAVAILABLE"
+                    and existing_valid_vocabulary is not None
+                ):
+                    vocab_dict = existing_valid_vocabulary
+                    vocab_version = existing_valid_vocabulary["evaluatorVersion"]
+                else:
+                    vocab_dict = candidate_vocab
+                    vocab_version = candidate_vocab_version
+
+            merged_dimensions[DIMENSION_VOCABULARY] = vocab_dict
+            if vocab_version:
+                merged_model_versions[DIMENSION_VOCABULARY] = vocab_version
+
+        # 7. Dimension 5: Coherence (if configured in runner)
+        if self._coherence_evaluator is not None:
+            partial_dims_coh: dict[str, Any] = {DIMENSION_FLUENCY: fluency_dict}
+            partial_vers_coh: dict[str, str] = {}
+            if fluency_version:
+                partial_vers_coh[DIMENSION_FLUENCY] = fluency_version
+            for dim_key in (
+                DIMENSION_GRAMMAR,
+                DIMENSION_PRONUNCIATION,
+                DIMENSION_VOCABULARY,
+            ):
+                if dim_key in merged_dimensions:
+                    partial_dims_coh[dim_key] = merged_dimensions[dim_key]
+                if dim_key in merged_model_versions:
+                    partial_vers_coh[dim_key] = merged_model_versions[dim_key]
+
+            _renew_with_optional_checkpoint(
+                renew_lease,
+                "EVALUATING",
+                partial_dimension_results=partial_dims_coh,
+                partial_model_versions=partial_vers_coh or None,
+            )
+
+            if reuse_coherence:
+                assert existing_valid_coherence is not None
+                coh_dict = existing_valid_coherence
+                coh_version = existing_valid_coherence["evaluatorVersion"]
+            else:
+                try:
+                    if shared_evidence is not None:
+                        coh_result = self._coherence_evaluator.evaluate_committed_evidence(
+                            shared_evidence
+                        )
+                    else:
+                        coh_result = self._coherence_evaluator.evaluate_session(
+                            verified_uid=clean_uid,
+                            session_id=clean_session_id,
+                        )
+                    candidate_coh = _dimension_result_to_firestore_dict(
+                        coh_result.to_dimension_result()
+                    )
+                    candidate_coh_version = coh_result.evaluator_version
+                except (
+                    SessionNotFoundError,
+                    SessionOwnershipError,
+                    AssessmentLeaseConflictError,
+                ):
+                    raise
+                except Exception as exc:
+                    logger.warning(
+                        "Coherence evaluator error isolated in runner for session=%s error=%s",
+                        clean_session_id,
+                        type(exc).__name__,
+                    )
+                    candidate_coh = _dimension_result_to_firestore_dict(
+                        DimensionResultSchema(
+                            score=None,
+                            confidence=None,
+                            status="UNAVAILABLE",
+                            evidence_summary=(
+                                "Coherence evaluation unavailable due to an evaluator error."
+                            ),
+                            strengths=[],
+                            areas_to_improve=[],
+                            evaluator_version=self._coherence_evaluator_version,
+                        )
+                    )
+                    candidate_coh_version = self._coherence_evaluator_version
+
+                if (
+                    candidate_coh["status"] == "UNAVAILABLE"
+                    and existing_valid_coherence is not None
+                ):
+                    coh_dict = existing_valid_coherence
+                    coh_version = existing_valid_coherence["evaluatorVersion"]
+                else:
+                    coh_dict = candidate_coh
+                    coh_version = candidate_coh_version
+
+            merged_dimensions[DIMENSION_COHERENCE] = coh_dict
+            if coh_version:
+                merged_model_versions[DIMENSION_COHERENCE] = coh_version
+
+        # 8. Advance lease to AGGREGATING before returning whitelisted report payload.
         renew_lease("AGGREGATING")
 
-        # Overall score/confidence/learning-tier remain deferred until Mission 3.6.
+        expected_dimensions: list[str] = [DIMENSION_FLUENCY]
+        if self._grammar_evaluator is not None:
+            expected_dimensions.append(DIMENSION_GRAMMAR)
+        if self._pronunciation_evaluator is not None:
+            expected_dimensions.append(DIMENSION_PRONUNCIATION)
+        if self._vocabulary_evaluator is not None:
+            expected_dimensions.append(DIMENSION_VOCABULARY)
+        if self._coherence_evaluator is not None:
+            expected_dimensions.append(DIMENSION_COHERENCE)
+
+        scorecard = compute_overall_scorecard(
+            merged_dimensions,
+            expected_dimensions=expected_dimensions,
+        )
         report_payload: dict[str, Any] = {
             "dimensionResults": merged_dimensions,
             "modelVersions": merged_model_versions,
-            "overallScore": None,
-            "overallConfidence": None,
-            "learningTierRecommendation": None,
-            "strengths": [],
-            "areasToImprove": [],
+            "overallScore": scorecard.overall_score,
+            "overallConfidence": scorecard.overall_confidence,
+            "learningTierRecommendation": scorecard.learning_tier_recommendation,
+            "strengths": scorecard.strengths,
+            "areasToImprove": scorecard.areas_to_improve,
         }
         return AssessmentExecutionResult(report_payload=report_payload)

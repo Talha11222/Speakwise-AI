@@ -128,14 +128,16 @@
                     android:hint="@string/label_speaking_goal"
                     app:counterEnabled="true"
                     app:counterMaxLength="200"
-                    app:counterTextColor="@color/sw_text_muted">
+                    app:counterTextColor="@color/sw_text_muted"
+                    app:expandedHintEnabled="false"
+                    app:placeholderText="@string/hint_speaking_goal"
+                    app:placeholderTextColor="@color/sw_text_muted">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etSpeakingGoal"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="top|start"
-                        android:hint="@string/hint_speaking_goal"
                         android:inputType="textCapSentences|textMultiLine"
                         android:lineSpacingExtra="3dp"
                         android:maxLines="4"

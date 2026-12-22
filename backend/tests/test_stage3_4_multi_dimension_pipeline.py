@@ -228,9 +228,9 @@ def test_production_di_uses_unconfigured_grammar_provider_and_preserves_fluency(
     assert report.dimension_results["grammar"].status == "UNAVAILABLE"
     assert report.dimension_results["grammar"].score is None
     assert report.dimension_results["grammar"].confidence is None
-    assert report.overall_score is None
-    assert report.overall_confidence is None
-    assert report.learning_tier_recommendation is None
+    assert report.overall_score == report.dimension_results["fluency"].score
+    assert report.overall_confidence is not None
+    assert report.learning_tier_recommendation is not None
 
 
 def test_both_fluency_and_grammar_succeed_with_single_evidence_load_and_camelcase() -> None:
@@ -291,9 +291,9 @@ def test_both_fluency_and_grammar_succeed_with_single_evidence_load_and_camelcas
         "fluency": FLUENCY_EVALUATOR_VERSION,
         "grammar": "test-1.0",
     }
-    assert report.overall_score is None
-    assert report.overall_confidence is None
-    assert report.learning_tier_recommendation is None
+    assert report.overall_score is not None
+    assert report.overall_confidence is not None
+    assert report.learning_tier_recommendation is not None
 
 
 # ---------------------------------------------------------------------------

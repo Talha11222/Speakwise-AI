@@ -90,10 +90,58 @@ public class PronunciationReportFormatterTest {
     }
 
     @Test
-    public void testEvaluatingProgressStageIncludesPronunciation() {
+    public void testEvaluatingProgressStageIncludesAllFiveDimensions() {
         assertEquals(
-                "Evaluating fluency, grammar, and pronunciation",
+                "Evaluating fluency, grammar, pronunciation, vocabulary, and coherence",
                 AssessmentReportFormatter.formatProgressStage("EVALUATING")
         );
+    }
+
+    @Test
+    public void testOverallScorecardAndTierFormatting() {
+        assertEquals("78.0 / 100", AssessmentReportFormatter.formatOverallScore(78.0));
+        assertEquals("Not available", AssessmentReportFormatter.formatOverallScore(null));
+        assertEquals("Not available", AssessmentReportFormatter.formatOverallScore(Double.NaN));
+
+        assertEquals("Foundation", AssessmentReportFormatter.formatLearningTier("FOUNDATION"));
+        assertEquals("Developing", AssessmentReportFormatter.formatLearningTier("DEVELOPING"));
+        assertEquals("Competent", AssessmentReportFormatter.formatLearningTier("COMPETENT"));
+        assertEquals("Advanced", AssessmentReportFormatter.formatLearningTier("ADVANCED"));
+        assertNull(AssessmentReportFormatter.formatLearningTier(null));
+        assertNull(AssessmentReportFormatter.formatLearningTier("UNKNOWN"));
+
+        assertEquals("Confidence: 80%", AssessmentReportFormatter.formatOverallConfidence(0.80));
+        assertNull(AssessmentReportFormatter.formatOverallConfidence(null));
+    }
+
+    @Test
+    public void testFiveDimensionDtoSupportsVocabularyAndCoherence() {
+        String json = "{"
+                + "\"assessment_id\":\"assess_0005\","
+                + "\"session_id\":\"sess_0005\","
+                + "\"status\":\"COMPLETED\","
+                + "\"schema_version\":\"1.0\","
+                + "\"rubric_version\":\"rubric-v1.0\","
+                + "\"pipeline_version\":\"assessment-v0.1\","
+                + "\"evaluated_turn_count\":3,"
+                + "\"overall_score\":81.4,"
+                + "\"overall_confidence\":0.82,"
+                + "\"learning_tier_recommendation\":\"COMPETENT\","
+                + "\"strengths\":[\"Fluency (88.0/100): Steady pace.\"],"
+                + "\"areas_to_improve\":[\"Grammar (72.0/100): Watch verb tense.\"],"
+                + "\"dimension_results\":{"
+                + "  \"vocabulary\":{\"score\":79.5,\"confidence\":0.75,\"status\":\"SCORED\"},"
+                + "  \"coherence\":{\"score\":80.0,\"confidence\":0.78,\"status\":\"SCORED\"}"
+                + "},"
+                + "\"requested_at\":1000,\"started_at\":1001,\"completed_at\":1005,\"updated_at\":1005"
+                + "}";
+        AssessmentReportResponseDto report = gson.fromJson(json, AssessmentReportResponseDto.class);
+        assertEquals(Double.valueOf(81.4), report.getOverallScore());
+        assertEquals(Double.valueOf(0.82), report.getOverallConfidence());
+        assertEquals("COMPETENT", report.getLearningTierRecommendation());
+        assertEquals(1, report.getStrengths().size());
+        assertEquals(1, report.getAreasToImprove().size());
+        assertEquals("79.5 / 100", AssessmentReportFormatter.formatDimensionScore(report.getDimension("vocabulary")));
+        assertEquals("80.0 / 100", AssessmentReportFormatter.formatDimensionScore(report.getDimension("coherence")));
     }
 }

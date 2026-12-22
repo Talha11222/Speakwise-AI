@@ -5,7 +5,7 @@ import logging
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.api.routes import assessment, conversation, health
+from app.api.routes import assessment, conversation, health, vocabulary
 from app.core.config import Settings, get_settings
 from app.core.security import get_firestore_client
 from app.services.assessment_dispatcher import (
@@ -82,11 +82,33 @@ async def _app_lifespan(app: FastAPI):
                 evidence_service=evidence_service,
             )
         )
+        vocabulary_override = app.dependency_overrides.get(
+            assessment.get_vocabulary_evaluator
+        )
+        vocabulary_evaluator = (
+            vocabulary_override()
+            if vocabulary_override is not None
+            else assessment.get_vocabulary_evaluator(
+                evidence_service=evidence_service,
+            )
+        )
+        coherence_override = app.dependency_overrides.get(
+            assessment.get_coherence_evaluator
+        )
+        coherence_evaluator = (
+            coherence_override()
+            if coherence_override is not None
+            else assessment.get_coherence_evaluator(
+                evidence_service=evidence_service,
+            )
+        )
         runner = assessment.get_assessment_runner(
             fluency_evaluator=fluency_evaluator,
             grammar_evaluator=grammar_evaluator,
             evidence_service=evidence_service,
             pronunciation_evaluator=pronunciation_evaluator,
+            vocabulary_evaluator=vocabulary_evaluator,
+            coherence_evaluator=coherence_evaluator,
         )
         job_manager = assessment.get_assessment_job_manager(
             assessment_service=assessment_service,
@@ -167,6 +189,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(conversation.router, prefix="/api/v1")
     app.include_router(assessment.router, prefix="/api/v1")
+    app.include_router(vocabulary.router, prefix="/api/v1")
     return app
 
 

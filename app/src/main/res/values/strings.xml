@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">SpeakWise AI</string>
+    <string name="splash_tagline">AI Spoken English &amp; Fluency Coach</string>
     <string name="brand_badge_text">SPEAKWISE AI</string>
     <string name="app_tagline">Structured English speaking practice &amp; automated feedback</string>
 
@@ -13,6 +14,8 @@
     <string name="label_full_name">Full name</string>
     <string name="btn_login">Sign In</string>
     <string name="btn_go_to_register">New to SpeakWise AI? Create an account</string>
+    <string name="login_new_to_app">New to SpeakWise AI?</string>
+    <string name="btn_create_account">Create Account</string>
     <string name="checking_session">Restoring your session…</string>
 
     <string name="register_title">Create your account</string>
@@ -190,10 +193,52 @@
     <string name="assessment_dimension_fluency_title">Fluency</string>
     <string name="assessment_dimension_grammar_title">Grammar</string>
     <string name="assessment_dimension_pronunciation_title">Pronunciation</string>
+    <string name="assessment_dimension_vocabulary_title">Vocabulary</string>
+    <string name="assessment_dimension_coherence_title">Coherence</string>
+    <string name="assessment_overall_scorecard_overline">OVERALL SCORECARD</string>
+    <string name="assessment_overall_score_unavailable">Not available</string>
+    <string name="assessment_overall_confidence_format">Confidence: %1$d%%</string>
+    <string name="assessment_overall_strengths_label">Key Strengths</string>
+    <string name="assessment_overall_areas_label">Focus Areas</string>
+    <string name="assessment_overall_unavailable_fallback">Overall score is not available for this earlier report.</string>
     <string name="assessment_strengths_label">Strengths</string>
     <string name="assessment_improvements_label">Areas to Improve</string>
-    <string name="assessment_scope_notice">Scope Notice: Overall speaking score and learning-tier aggregation are not yet available in this assessment version.</string>
+    <string name="assessment_scope_notice">Scope Notice: Scores and learning-tier recommendations are educational feedback heuristics and are not certified CEFR, IELTS, or TOEFL grades.</string>
+    <string name="assessment_btn_practice_weak_areas">Practice Weak Areas</string>
     <string name="assessment_failed_title">Assessment Could Not Complete</string>
     <string name="assessment_error_title">Unable to Load Assessment</string>
     <string name="assessment_unavailable_default">This dimension is currently unavailable for this session.</string>
+
+    <!-- Personalized Exercises -->
+    <string name="exercises_screen_title">Personalized Practice</string>
+    <string name="exercises_loading_label">Building your personalized drills…</string>
+    <string name="exercises_error_title">Unable to Load Practice Drills</string>
+    <string name="exercises_error_default">Could not load personalized exercises right now.</string>
+    <string name="exercises_targets_label">Practice Targets</string>
+    <string name="exercises_coaching_tip_title">Coaching Tip</string>
+    <string name="exercises_feedback_correct">Correct!</string>
+    <string name="exercises_feedback_incorrect">Not quite — check the tip</string>
+    <string name="exercises_btn_next">Next Exercise</string>
+    <string name="exercises_btn_mark_practiced">Skip / Mark Practiced</string>
+    <string name="exercises_btn_finish">Finish Practice</string>
+    <string name="exercises_completed_title">Practice Complete</string>
+    <string name="exercises_btn_back_to_report">Back to Report</string>
+    <string name="exercises_btn_practice_again">Practice Again</string>
+    <string name="exercises_btn_record_answer">Record Answer</string>
+    <string name="exercises_btn_stop_and_check">Stop &amp; Check</string>
+    <string name="exercises_speaking_checking">Checking your response…</string>
+    <string name="exercises_speaking_heard_label">What we heard:</string>
+    <string name="exercises_mic_permission_denied">Microphone permission is required to record speaking drills. You can still skip or mark this drill practiced.</string>
+    <string name="exercises_recording_too_short">Recording was too short. Please hold and speak a full sentence.</string>
+
+    <!-- Word of 5 Hours & Learnt Words -->
+    <string name="vocab_card_overline">WORD OF 5 HOURS</string>
+    <string name="vocab_word_loading">Loading your 5-hour word…</string>
+    <string name="vocab_word_error_default">Could not load your 5-hour word right now.</string>
+    <string name="vocab_btn_mark_seen">Mark as Seen</string>
+    <string name="vocab_btn_saving">Saving…</string>
+    <string name="vocab_btn_learnt">Learnt ✓</string>
+    <string name="vocab_btn_learnt_default">Learnt Words (0)</string>
+    <string name="vocab_learnt_sheet_title">Learnt Words</string>
+    <string name="vocab_learnt_empty">No learnt words yet. Acknowledge your 5-hour word to start building your vocabulary list.</string>
 </resources>

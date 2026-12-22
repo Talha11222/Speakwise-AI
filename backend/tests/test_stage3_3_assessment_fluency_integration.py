@@ -319,11 +319,11 @@ def test_trigger_defers_execution_and_execute_job_persists_scored_fluency_report
     assert r_report.status_code == 200
     report = r_report.json()
     assert report["status"] == "COMPLETED"
-    assert report["overall_score"] is None
-    assert report["overall_confidence"] is None
-    assert report["learning_tier_recommendation"] is None
-    assert report["strengths"] == []
-    assert report["areas_to_improve"] == []
+    assert report["overall_score"] is not None and report["overall_score"] >= 85.0
+    assert report["overall_confidence"] is not None and report["overall_confidence"] >= 0.85
+    assert report["learning_tier_recommendation"] == "ADVANCED"
+    assert isinstance(report["strengths"], list)
+    assert isinstance(report["areas_to_improve"], list)
     assert report["model_versions"]["fluency"] == FLUENCY_EVALUATOR_VERSION
 
     fluency = report["dimension_results"]["fluency"]

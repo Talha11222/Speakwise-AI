@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    style="@style/Widget.SpeakWise.Card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/spacing_sm">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/spacing_md">
+
+        <TextView
+            android:id="@+id/tvLearntWordTitle"
+            style="@style/SpeakWise.Text.CardTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="16sp"
+            tools:text="inevitable" />
+
+        <TextView
+            android:id="@+id/tvLearntWordMeta"
+            style="@style/SpeakWise.Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textSize="12.5sp"
+            tools:text="/ɪnˈevɪtəbəl/ • adjective" />
+
+        <TextView
+            android:id="@+id/tvLearntWordDefinition"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/sw_text_primary"
+            android:textSize="13.5sp"
+            tools:text="Certain to happen; unavoidable." />
+
+        <TextView
+            android:id="@+id/tvLearntWordExample"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/sw_text_secondary"
+            android:textSize="13sp"
+            android:textStyle="italic"
+            tools:text="Some nervous hesitation is inevitable during your first live speech." />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

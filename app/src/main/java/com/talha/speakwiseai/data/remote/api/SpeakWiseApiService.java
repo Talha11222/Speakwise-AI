@@ -2,6 +2,7 @@ package com.talha.speakwiseai.data.remote.api;
 
 import androidx.annotation.Nullable;
 
+import com.talha.speakwiseai.data.remote.api.dto.AcknowledgeWordRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.AssessmentReportResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.AssessmentStatusResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.AssessmentTriggerResponseDto;
@@ -9,10 +10,13 @@ import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.ConversationTurnResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.EndSessionResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.HealthResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.PersonalizedExercisePlanResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.SpeakingDrillEvaluationResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionRequestDto;
 import com.talha.speakwiseai.data.remote.api.dto.StartSessionResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.TopicsResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.TranscribeResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.WordOfFiveHoursResponseDto;
 
 import okhttp3.MultipartBody;
 import okhttp3.RequestBody;
@@ -67,5 +71,28 @@ public interface SpeakWiseApiService {
     @GET("api/v1/assessment/session/{sessionId}")
     Call<AssessmentReportResponseDto> getAssessmentReport(
             @Path("sessionId") String sessionId
+    );
+
+    @GET("api/v1/assessment/session/{sessionId}/exercises")
+    Call<PersonalizedExercisePlanResponseDto> getPersonalizedExercises(
+            @Path("sessionId") String sessionId
+    );
+
+    @Multipart
+    @POST("api/v1/assessment/exercises/evaluate-speaking")
+    Call<SpeakingDrillEvaluationResponseDto> evaluateSpeakingDrill(
+            @Part MultipartBody.Part audio,
+            @Part("exercise_id") RequestBody exerciseId,
+            @Part("target_dimension") RequestBody targetDimension,
+            @Part("practice_targets_json") RequestBody practiceTargetsJson,
+            @Part("min_words") RequestBody minWords
+    );
+
+    @GET("api/v1/vocabulary/word-of-five-hours")
+    Call<WordOfFiveHoursResponseDto> getWordOfFiveHours();
+
+    @POST("api/v1/vocabulary/word-of-five-hours/acknowledge")
+    Call<WordOfFiveHoursResponseDto> acknowledgeWordOfFiveHours(
+            @Body AcknowledgeWordRequestDto request
     );
 }

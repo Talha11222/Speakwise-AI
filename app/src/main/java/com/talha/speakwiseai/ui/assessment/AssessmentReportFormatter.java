@@ -45,7 +45,7 @@ public final class AssessmentReportFormatter {
             case "LOADING_SESSION":
                 return "Loading conversation turns";
             case "EVALUATING":
-                return "Evaluating fluency, grammar, and pronunciation";
+                return "Evaluating fluency, grammar, pronunciation, vocabulary, and coherence";
             case "AGGREGATING":
                 return "Finalizing assessment report";
             case "DONE":
@@ -142,5 +142,41 @@ public final class AssessmentReportFormatter {
             sb.append("• ").append(trimmed);
         }
         return sb.length() > 0 ? sb.toString() : null;
+    }
+
+    @NonNull
+    public static String formatOverallScore(@Nullable Double overallScore) {
+        if (overallScore == null || !Double.isFinite(overallScore)) {
+            return "Not available";
+        }
+        return String.format(Locale.US, "%.1f / 100", overallScore);
+    }
+
+    @Nullable
+    public static String formatLearningTier(@Nullable String tier) {
+        if (tier == null) {
+            return null;
+        }
+        switch (tier.trim().toUpperCase(Locale.US)) {
+            case "FOUNDATION":
+                return "Foundation";
+            case "DEVELOPING":
+                return "Developing";
+            case "COMPETENT":
+                return "Competent";
+            case "ADVANCED":
+                return "Advanced";
+            default:
+                return null;
+        }
+    }
+
+    @Nullable
+    public static String formatOverallConfidence(@Nullable Double confidence) {
+        if (confidence == null || !Double.isFinite(confidence)) {
+            return null;
+        }
+        int pct = (int) Math.round(Math.max(0.0, Math.min(1.0, confidence)) * 100.0);
+        return String.format(Locale.US, "Confidence: %d%%", pct);
     }
 }

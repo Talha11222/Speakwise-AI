@@ -182,14 +182,49 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Secondary Account Creation Link Outside Card for Breathing Room -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnGoToRegister"
-            style="@style/Widget.SpeakWise.Button.Text"
+        <!-- Secondary Account Creation Footer Outside Card -->
+        <LinearLayout
+            android:id="@+id/layoutRegisterFooter"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/spacing_md"
-            android:text="@string/btn_go_to_register" />
+            android:layout_marginTop="@dimen/spacing_lg"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1"
+                    android:background="@color/sw_border_subtle" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="@dimen/spacing_sm"
+                    android:text="@string/login_new_to_app"
+                    android:textColor="@color/sw_text_secondary"
+                    android:textSize="13sp" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1"
+                    android:background="@color/sw_border_subtle" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnGoToRegister"
+                style="@style/Widget.SpeakWise.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/button_height_primary"
+                android:layout_marginTop="@dimen/spacing_md"
+                android:text="@string/btn_create_account" />
+        </LinearLayout>
 
     </LinearLayout>
 </ScrollView>

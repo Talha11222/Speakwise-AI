@@ -48,6 +48,17 @@ public class RegisterActivity extends AppCompatActivity {
         binding.btnRegisterBack.setOnClickListener(v -> finish());
         binding.btnBackToLogin.setOnClickListener(v -> finish());
 
+        View.OnFocusChangeListener scrollToBottomOnFocus = (v, hasFocus) -> {
+            if (hasFocus) {
+                binding.registerRoot.postDelayed(
+                        () -> binding.registerRoot.smoothScrollTo(0, binding.btnRegister.getBottom()),
+                        180L
+                );
+            }
+        };
+        binding.etRegisterPassword.setOnFocusChangeListener(scrollToBottomOnFocus);
+        binding.etConfirmPassword.setOnFocusChangeListener(scrollToBottomOnFocus);
+
         binding.btnRegister.setOnClickListener(v -> {
             binding.tvRegisterError.setVisibility(View.GONE);
             String displayName = binding.etDisplayName.getText() != null

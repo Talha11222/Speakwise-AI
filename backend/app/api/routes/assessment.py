@@ -1,8 +1,12 @@
 from functools import lru_cache
+import json
 import logging
+import os
+import tempfile
+from pathlib import Path as FilePath
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Request, Response, UploadFile, status
 
 from app.core.config import Settings, get_settings
 from app.core.security import VerifiedUser, get_firestore_client, verify_firebase_token
@@ -10,6 +14,10 @@ from app.schemas.assessment import (
     AssessmentReportResponse,
     AssessmentStatusResponse,
     AssessmentTriggerResponse,
+)
+from app.schemas.exercises import (
+    PersonalizedExercisePlanResponseSchema,
+    SpeakingDrillEvaluationResponseSchema,
 )
 from app.schemas.conversation import validate_safe_doc_id
 from app.services.assessment_dispatcher import SingleWorkerAssessmentDispatcher
@@ -42,7 +50,12 @@ from app.services.grammar_provider_adapter import (
     GrammarProviderAdapter,
     UnconfiguredGrammarProvider,
 )
+from app.services.coherence_evaluator import CoherenceEvaluator
+from app.services.exercise_generator import PersonalizedExerciseGenerator
 from app.services.pronunciation_evaluator import PronunciationEvaluator
+from app.services.speaking_drill_evaluator import evaluate_speaking_drill
+from app.services.stt_service import GroqSpeechToTextService
+from app.services.vocabulary_evaluator import VocabularyEvaluator
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["assessment"])
@@ -152,6 +165,22 @@ def get_pronunciation_evaluator(
     return PronunciationEvaluator(evidence_service=evidence_service)
 
 
+def get_vocabulary_evaluator(
+    evidence_service: Annotated[
+        FirestoreEvidenceService, Depends(get_evidence_service)
+    ],
+) -> VocabularyEvaluator:
+    return VocabularyEvaluator(evidence_service=evidence_service)
+
+
+def get_coherence_evaluator(
+    evidence_service: Annotated[
+        FirestoreEvidenceService, Depends(get_evidence_service)
+    ],
+) -> CoherenceEvaluator:
+    return CoherenceEvaluator(evidence_service=evidence_service)
+
+
 def get_assessment_runner(
     fluency_evaluator: Annotated[
         FluencyEvaluator, Depends(get_fluency_evaluator)
@@ -165,12 +194,20 @@ def get_assessment_runner(
     pronunciation_evaluator: Annotated[
         Optional[PronunciationEvaluator], Depends(get_pronunciation_evaluator)
     ] = None,
+    vocabulary_evaluator: Annotated[
+        Optional[VocabularyEvaluator], Depends(get_vocabulary_evaluator)
+    ] = None,
+    coherence_evaluator: Annotated[
+        Optional[CoherenceEvaluator], Depends(get_coherence_evaluator)
+    ] = None,
 ) -> AssessmentRunner:
     return AssessmentPipelineRunner(
         fluency_evaluator=fluency_evaluator,
         grammar_evaluator=grammar_evaluator,
         evidence_service=evidence_service,
         pronunciation_evaluator=pronunciation_evaluator,
+        vocabulary_evaluator=vocabulary_evaluator,
+        coherence_evaluator=coherence_evaluator,
     )
 
 
@@ -425,3 +462,149 @@ def get_assessment_report(
         )
 
     return report_dict_to_report_schema(job_data)
+
+
+def get_exercise_generator() -> PersonalizedExerciseGenerator:
+    return PersonalizedExerciseGenerator()
+
+
+def get_exercise_stt_service(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GroqSpeechToTextService:
+    return GroqSpeechToTextService(settings)
+
+
+_ALLOWED_EXERCISE_AUDIO_SUFFIXES = frozenset({".wav", ".m4a", ".mp3", ".webm"})
+
+
+@router.get(
+    "/assessment/session/{session_id}/exercises",
+    response_model=PersonalizedExercisePlanResponseSchema,
+)
+def get_session_personalized_exercises(
+    session_id: Annotated[str, Path(...)],
+    current_user: Annotated[VerifiedUser, Depends(verify_firebase_token)],
+    assessment_service: Annotated[
+        FirestoreAssessmentService, Depends(get_assessment_service)
+    ],
+    generator: Annotated[
+        PersonalizedExerciseGenerator, Depends(get_exercise_generator)
+    ],
+) -> PersonalizedExercisePlanResponseSchema:
+    clean_session_id = _validate_session_id_or_422(session_id)
+
+    try:
+        job_data = assessment_service.get_assessment_job(
+            verified_uid=current_user.uid,
+            session_id=clean_session_id,
+        )
+    except (
+        SessionOwnershipError,
+        SessionNotFoundError,
+        AssessmentNotFoundError,
+    ) as exc:
+        _raise_for_assessment_error(exc)
+
+    job_status = job_data.get("status")
+    if job_status != "COMPLETED":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Assessment report is not completed yet.",
+        )
+
+    report = report_dict_to_report_schema(job_data)
+    try:
+        return generator.generate(report)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        )
+
+
+@router.post(
+    "/assessment/exercises/evaluate-speaking",
+    response_model=SpeakingDrillEvaluationResponseSchema,
+)
+async def evaluate_speaking_exercise(
+    current_user: Annotated[VerifiedUser, Depends(verify_firebase_token)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    stt_service: Annotated[
+        GroqSpeechToTextService, Depends(get_exercise_stt_service)
+    ],
+    audio: Annotated[UploadFile, File(...)],
+    exercise_id: Annotated[str, Form(...)],
+    target_dimension: Annotated[str, Form(...)],
+    practice_targets_json: Annotated[str, Form()] = "[]",
+    min_words: Annotated[int, Form()] = 8,
+) -> SpeakingDrillEvaluationResponseSchema:
+    _ = current_user
+    clean_exercise_id = exercise_id.strip()
+    clean_dimension = target_dimension.strip()
+    if not clean_exercise_id or not clean_dimension:
+        await audio.close()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="exercise_id and target_dimension are required.",
+        )
+
+    try:
+        parsed_targets = json.loads(practice_targets_json)
+    except (json.JSONDecodeError, TypeError, ValueError):
+        await audio.close()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="practice_targets_json must be a valid JSON array of strings.",
+        )
+    if not isinstance(parsed_targets, list) or not all(
+        isinstance(item, str) for item in parsed_targets
+    ):
+        await audio.close()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="practice_targets_json must be a JSON array of strings.",
+        )
+
+    try:
+        audio_bytes = await audio.read()
+    finally:
+        await audio.close()
+
+    if not audio_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Uploaded audio file is empty.",
+        )
+    if len(audio_bytes) > settings.max_audio_upload_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Uploaded audio file exceeds maximum allowed size.",
+        )
+
+    raw_suffix = FilePath(audio.filename or "drill.wav").suffix.lower()
+    suffix = raw_suffix if raw_suffix in _ALLOWED_EXERCISE_AUDIO_SUFFIXES else ".wav"
+
+    temp_path: Optional[str] = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp.write(audio_bytes)
+            temp_path = tmp.name
+
+        stt_result = stt_service.transcribe_wav_bytes(
+            wav_bytes=audio_bytes,
+            fallback_duration_sec=0.0,
+        )
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                logger.warning("Failed to delete temporary drill audio file: %s", temp_path)
+
+    return evaluate_speaking_drill(
+        exercise_id=clean_exercise_id,
+        target_dimension=clean_dimension,
+        transcript=stt_result.transcript,
+        practice_targets=parsed_targets,
+        min_words=min_words,
+    )

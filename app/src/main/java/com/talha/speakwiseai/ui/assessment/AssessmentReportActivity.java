@@ -132,6 +132,12 @@ public class AssessmentReportActivity extends AppCompatActivity {
             }
         });
 
+        binding.btnPracticeWeakAreas.setOnClickListener(v -> {
+            if (sessionId != null && !sessionId.trim().isEmpty()) {
+                startActivity(PersonalizedExercisesActivity.createIntent(this, sessionId));
+            }
+        });
+
         binding.btnErrorRetry.setOnClickListener(v -> {
             if (viewModel == null) {
                 return;
@@ -239,9 +245,13 @@ public class AssessmentReportActivity extends AppCompatActivity {
                 getString(R.string.assessment_turns_evaluated_format, turnCount)
         );
 
+        bindOverallScorecard(report);
+
         DimensionResultDto fluency = report != null ? report.getDimension("fluency") : null;
         DimensionResultDto grammar = report != null ? report.getDimension("grammar") : null;
         DimensionResultDto pronunciation = report != null ? report.getDimension("pronunciation") : null;
+        DimensionResultDto vocabulary = report != null ? report.getDimension("vocabulary") : null;
+        DimensionResultDto coherence = report != null ? report.getDimension("coherence") : null;
 
         bindDimensionCard(
                 fluency,
@@ -278,6 +288,95 @@ public class AssessmentReportActivity extends AppCompatActivity {
                 binding.layoutPronunciationImprovements,
                 binding.tvPronunciationImprovementsBody
         );
+
+        bindDimensionCard(
+                vocabulary,
+                binding.tvVocabularyStatusPill,
+                binding.tvVocabularyScore,
+                binding.tvVocabularyConfidence,
+                binding.tvVocabularyEvidence,
+                binding.layoutVocabularyStrengths,
+                binding.tvVocabularyStrengthsBody,
+                binding.layoutVocabularyImprovements,
+                binding.tvVocabularyImprovementsBody
+        );
+
+        bindDimensionCard(
+                coherence,
+                binding.tvCoherenceStatusPill,
+                binding.tvCoherenceScore,
+                binding.tvCoherenceConfidence,
+                binding.tvCoherenceEvidence,
+                binding.layoutCoherenceStrengths,
+                binding.tvCoherenceStrengthsBody,
+                binding.layoutCoherenceImprovements,
+                binding.tvCoherenceImprovementsBody
+        );
+    }
+
+    private void bindOverallScorecard(@Nullable AssessmentReportResponseDto report) {
+        Double overallScore = report != null ? report.getOverallScore() : null;
+        binding.tvOverallScore.setText(
+                AssessmentReportFormatter.formatOverallScore(overallScore)
+        );
+
+        if (overallScore == null) {
+            binding.tvOverallScore.setTextColor(ContextCompat.getColor(this, R.color.sw_text_muted));
+            binding.tvOverallTierBadge.setVisibility(View.GONE);
+            binding.tvOverallConfidence.setVisibility(View.GONE);
+            binding.tvOverallFallbackNotice.setVisibility(View.VISIBLE);
+            binding.layoutOverallStrengths.setVisibility(View.GONE);
+            binding.layoutOverallImprovements.setVisibility(View.GONE);
+            return;
+        }
+
+        binding.tvOverallScore.setTextColor(ContextCompat.getColor(this, R.color.sw_primary));
+        binding.tvOverallFallbackNotice.setVisibility(View.GONE);
+
+        String tierLabel = AssessmentReportFormatter.formatLearningTier(
+                report.getLearningTierRecommendation()
+        );
+        if (tierLabel != null) {
+            binding.tvOverallTierBadge.setText(tierLabel);
+            binding.tvOverallTierBadge.setVisibility(View.VISIBLE);
+        } else {
+            binding.tvOverallTierBadge.setVisibility(View.GONE);
+        }
+
+        String confLabel = AssessmentReportFormatter.formatOverallConfidence(
+                report.getOverallConfidence()
+        );
+        if (confLabel != null) {
+            binding.tvOverallConfidence.setText(confLabel);
+            binding.tvOverallConfidence.setVisibility(View.VISIBLE);
+        } else {
+            binding.tvOverallConfidence.setVisibility(View.GONE);
+        }
+
+        String strengths = AssessmentReportFormatter.formatBulletList(report.getStrengths());
+        if (strengths != null) {
+            binding.tvOverallStrengthsBody.setText(strengths);
+            binding.layoutOverallStrengths.setVisibility(View.VISIBLE);
+        } else {
+            binding.layoutOverallStrengths.setVisibility(View.GONE);
+        }
+
+        String improvements = AssessmentReportFormatter.formatBulletList(report.getAreasToImprove());
+        if (improvements != null) {
+            binding.tvOverallImprovementsBody.setText(improvements);
+            binding.layoutOverallImprovements.setVisibility(View.VISIBLE);
+        } else {
+            binding.layoutOverallImprovements.setVisibility(View.GONE);
+        }
+
+        boolean hasScoredDimension = false;
+        for (DimensionResultDto dim : report.getDimensionResults().values()) {
+            if (dim != null && dim.getScore() != null) {
+                hasScoredDimension = true;
+                break;
+            }
+        }
+        binding.btnPracticeWeakAreas.setVisibility(hasScoredDimension ? View.VISIBLE : View.GONE);
     }
 
     private void bindDimensionCard(

@@ -9,9 +9,19 @@ import com.talha.speakwiseai.data.remote.api.SpeakWiseApiService;
 import com.talha.speakwiseai.data.remote.api.dto.AssessmentReportResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.AssessmentStatusResponseDto;
 import com.talha.speakwiseai.data.remote.api.dto.AssessmentTriggerResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.PersonalizedExerciseDto;
+import com.talha.speakwiseai.data.remote.api.dto.PersonalizedExercisePlanResponseDto;
+import com.talha.speakwiseai.data.remote.api.dto.SpeakingDrillEvaluationResponseDto;
 import com.talha.speakwiseai.util.Resource;
 
+import com.google.gson.Gson;
+
+import java.io.File;
 import java.util.Locale;
+
+import okhttp3.MediaType;
+import okhttp3.MultipartBody;
+import okhttp3.RequestBody;
 
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -295,6 +305,160 @@ public class AssessmentRepository {
             @Override
             public void onFailure(
                     @NonNull Call<AssessmentReportResponseDto> call,
+                    @NonNull Throwable t
+            ) {
+                if (call.isCanceled()) {
+                    return;
+                }
+                callback.onResult(AssessmentResult.error(
+                        ApiErrorParser.parseThrowable(t),
+                        0,
+                        AssessmentErrorKind.NETWORK_ERROR
+                ));
+            }
+        });
+        return call::cancel;
+    }
+
+    @NonNull
+    public RequestHandle getPersonalizedExercises(
+            @NonNull String sessionId,
+            @NonNull ResultCallback<PersonalizedExercisePlanResponseDto> callback
+    ) {
+        String cleanId = sessionId.trim();
+        if (cleanId.isEmpty()) {
+            callback.onResult(AssessmentResult.error(
+                    "Session ID is required to load personalized exercises.",
+                    0,
+                    AssessmentErrorKind.UNPROCESSABLE_422
+            ));
+            return () -> {};
+        }
+
+        Call<PersonalizedExercisePlanResponseDto> call =
+                apiService.getPersonalizedExercises(cleanId);
+        call.enqueue(new Callback<PersonalizedExercisePlanResponseDto>() {
+            @Override
+            public void onResponse(
+                    @NonNull Call<PersonalizedExercisePlanResponseDto> call,
+                    @NonNull Response<PersonalizedExercisePlanResponseDto> response
+            ) {
+                if (call.isCanceled()) {
+                    return;
+                }
+                PersonalizedExercisePlanResponseDto body = response.body();
+                if (response.isSuccessful()) {
+                    if (body == null || isBlank(body.getSessionId()) || body.getExercises().isEmpty()) {
+                        callback.onResult(AssessmentResult.error(
+                                "Received an incomplete exercise plan from backend.",
+                                response.code(),
+                                AssessmentErrorKind.MALFORMED_RESPONSE
+                        ));
+                    } else {
+                        callback.onResult(AssessmentResult.success(body, response.code()));
+                    }
+                    return;
+                }
+                callback.onResult(buildHttpErrorResult(response));
+            }
+
+            @Override
+            public void onFailure(
+                    @NonNull Call<PersonalizedExercisePlanResponseDto> call,
+                    @NonNull Throwable t
+            ) {
+                if (call.isCanceled()) {
+                    return;
+                }
+                callback.onResult(AssessmentResult.error(
+                        ApiErrorParser.parseThrowable(t),
+                        0,
+                        AssessmentErrorKind.NETWORK_ERROR
+                ));
+            }
+        });
+        return call::cancel;
+    }
+
+    @NonNull
+    public RequestHandle evaluateSpeakingDrill(
+            @NonNull File audioFile,
+            @NonNull PersonalizedExerciseDto exercise,
+            @NonNull ResultCallback<SpeakingDrillEvaluationResponseDto> callback
+    ) {
+        if (!audioFile.exists() || audioFile.length() <= 0L) {
+            callback.onResult(AssessmentResult.error(
+                    "Recorded audio file is missing or empty.",
+                    0,
+                    AssessmentErrorKind.UNPROCESSABLE_422
+            ));
+            return () -> {};
+        }
+
+        String exerciseId = exercise.getExerciseId() != null ? exercise.getExerciseId().trim() : "";
+        String dimension = exercise.getTargetDimension() != null ? exercise.getTargetDimension().trim() : "";
+        if (exerciseId.isEmpty() || dimension.isEmpty()) {
+            callback.onResult(AssessmentResult.error(
+                    "Exercise metadata is incomplete.",
+                    0,
+                    AssessmentErrorKind.UNPROCESSABLE_422
+            ));
+            return () -> {};
+        }
+
+        MediaType textPlain = MediaType.parse("text/plain");
+        MediaType audioWav = MediaType.parse("audio/wav");
+
+        RequestBody exerciseIdBody = RequestBody.create(exerciseId, textPlain);
+        RequestBody dimensionBody = RequestBody.create(dimension, textPlain);
+        RequestBody targetsBody = RequestBody.create(
+                new Gson().toJson(exercise.getPracticeTargets()), textPlain
+        );
+        RequestBody minWordsBody = RequestBody.create(
+                String.valueOf(exercise.getMinWords()), textPlain
+        );
+        RequestBody audioBody = RequestBody.create(audioFile, audioWav);
+        MultipartBody.Part audioPart = MultipartBody.Part.createFormData(
+                "audio",
+                "speaking_drill.wav",
+                audioBody
+        );
+
+        Call<SpeakingDrillEvaluationResponseDto> call = apiService.evaluateSpeakingDrill(
+                audioPart,
+                exerciseIdBody,
+                dimensionBody,
+                targetsBody,
+                minWordsBody
+        );
+        call.enqueue(new Callback<SpeakingDrillEvaluationResponseDto>() {
+            @Override
+            public void onResponse(
+                    @NonNull Call<SpeakingDrillEvaluationResponseDto> call,
+                    @NonNull Response<SpeakingDrillEvaluationResponseDto> response
+            ) {
+                if (call.isCanceled()) {
+                    return;
+                }
+                SpeakingDrillEvaluationResponseDto body = response.body();
+                if (response.isSuccessful()) {
+                    if (body == null || isBlank(body.getExerciseId())) {
+                        callback.onResult(AssessmentResult.error(
+                                "Received an incomplete speaking evaluation from backend.",
+                                response.code(),
+                                AssessmentErrorKind.MALFORMED_RESPONSE
+                        ));
+                    } else {
+                        callback.onResult(AssessmentResult.success(body, response.code()));
+                    }
+                    return;
+                }
+                callback.onResult(buildHttpErrorResult(response));
+            }
+
+            @Override
+            public void onFailure(
+                    @NonNull Call<SpeakingDrillEvaluationResponseDto> call,
                     @NonNull Throwable t
             ) {
                 if (call.isCanceled()) {

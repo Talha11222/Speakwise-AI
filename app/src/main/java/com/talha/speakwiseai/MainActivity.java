@@ -3,25 +3,34 @@ package com.talha.speakwiseai;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.talha.speakwiseai.data.audio.WavAudioRecorder;
 import com.talha.speakwiseai.data.model.LearningTier;
 import com.talha.speakwiseai.data.model.UserProfile;
+import com.talha.speakwiseai.data.remote.api.dto.WordOfFiveHoursResponseDto;
+import com.talha.speakwiseai.data.repository.VocabularyRepository;
 import com.talha.speakwiseai.databinding.ActivityMainBinding;
 import com.talha.speakwiseai.ui.auth.LoginActivity;
 import com.talha.speakwiseai.ui.conversation.TopicSelectionActivity;
 import com.talha.speakwiseai.ui.history.SessionHistoryActivity;
 import com.talha.speakwiseai.ui.profile.ProfileSetupActivity;
 import com.talha.speakwiseai.ui.profile.ProfileViewModel;
+import com.talha.speakwiseai.ui.vocabulary.LearntWordsAdapter;
+import com.talha.speakwiseai.ui.vocabulary.WordOfFiveHoursFormatter;
 import com.talha.speakwiseai.util.Resource;
 
 import java.util.Locale;
@@ -34,6 +43,12 @@ public class MainActivity extends AppCompatActivity {
 
     private ActivityMainBinding binding;
     private ProfileViewModel profileViewModel;
+    private VocabularyRepository vocabularyRepository;
+    @Nullable
+    private VocabularyRepository.RequestHandle vocabRequestHandle;
+    @Nullable
+    private WordOfFiveHoursResponseDto currentWordData;
+    private boolean isAcknowledgingWord = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -53,6 +68,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         profileViewModel = new ViewModelProvider(this).get(ProfileViewModel.class);
+        vocabularyRepository = new VocabularyRepository();
         if (!profileViewModel.isUserSignedIn()) {
             redirectToLogin();
             return;
@@ -80,7 +96,17 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         if (profileViewModel.isUserSignedIn()) {
             profileViewModel.loadUserProfile();
+            loadWordOfFiveHours();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (vocabRequestHandle != null) {
+            vocabRequestHandle.cancel();
+            vocabRequestHandle = null;
+        }
+        super.onDestroy();
     }
 
     private void setupListeners() {
@@ -100,7 +126,14 @@ public class MainActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
-        binding.btnRefreshProfile.setOnClickListener(v -> profileViewModel.loadUserProfile());
+        binding.btnRefreshProfile.setOnClickListener(v -> {
+            profileViewModel.loadUserProfile();
+            loadWordOfFiveHours();
+        });
+
+        binding.btnRetryWord.setOnClickListener(v -> loadWordOfFiveHours());
+        binding.btnAcknowledgeWord.setOnClickListener(v -> acknowledgeCurrentWord());
+        binding.btnViewLearntWords.setOnClickListener(v -> showLearntWordsBottomSheet());
 
         binding.btnLogout.setOnClickListener(v -> {
             profileViewModel.logout();
@@ -213,5 +246,160 @@ public class MainActivity extends AppCompatActivity {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
         finish();
+    }
+
+    private void loadWordOfFiveHours() {
+        if (vocabularyRepository == null) {
+            return;
+        }
+        if (vocabRequestHandle != null) {
+            vocabRequestHandle.cancel();
+        }
+        if (currentWordData == null) {
+            binding.layoutWordLoading.setVisibility(View.VISIBLE);
+            binding.layoutWordError.setVisibility(View.GONE);
+            binding.layoutWordContent.setVisibility(View.GONE);
+        }
+        vocabRequestHandle = vocabularyRepository.getWordOfFiveHours(
+                new VocabularyRepository.ResultCallback() {
+                    @Override
+                    public void onSuccess(@NonNull WordOfFiveHoursResponseDto data) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            currentWordData = data;
+                            bindWordOfFiveHours(data);
+                        });
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            binding.layoutWordLoading.setVisibility(View.GONE);
+                            if (currentWordData == null) {
+                                binding.layoutWordContent.setVisibility(View.GONE);
+                                binding.layoutWordError.setVisibility(View.VISIBLE);
+                                binding.tvWordErrorText.setText(message);
+                            }
+                        });
+                    }
+                }
+        );
+    }
+
+    private void acknowledgeCurrentWord() {
+        if (currentWordData == null || currentWordData.isAcknowledged() || isAcknowledgingWord) {
+            return;
+        }
+        isAcknowledgingWord = true;
+        binding.btnAcknowledgeWord.setEnabled(false);
+        binding.btnAcknowledgeWord.setText(R.string.vocab_btn_saving);
+
+        if (vocabRequestHandle != null) {
+            vocabRequestHandle.cancel();
+        }
+        vocabRequestHandle = vocabularyRepository.acknowledgeWordOfFiveHours(
+                currentWordData.getSlotId(),
+                currentWordData.getWord(),
+                new VocabularyRepository.ResultCallback() {
+                    @Override
+                    public void onSuccess(@NonNull WordOfFiveHoursResponseDto data) {
+                        runOnUiThread(() -> {
+                            isAcknowledgingWord = false;
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            currentWordData = data;
+                            bindWordOfFiveHours(data);
+                        });
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        runOnUiThread(() -> {
+                            isAcknowledgingWord = false;
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            if (currentWordData != null) {
+                                bindWordOfFiveHours(currentWordData);
+                            }
+                        });
+                    }
+                }
+        );
+    }
+
+    private void bindWordOfFiveHours(@NonNull WordOfFiveHoursResponseDto data) {
+        binding.layoutWordLoading.setVisibility(View.GONE);
+        binding.layoutWordError.setVisibility(View.GONE);
+        binding.layoutWordContent.setVisibility(View.VISIBLE);
+
+        binding.tvWordCountdownPill.setText(
+                WordOfFiveHoursFormatter.formatCountdown(data.getSecondsUntilNext())
+        );
+        binding.tvWordCountdownPill.setVisibility(View.VISIBLE);
+
+        binding.tvWordTitle.setText(data.getWord());
+        String meta = WordOfFiveHoursFormatter.formatMeta(
+                data.getPhonetic(),
+                data.getPartOfSpeech()
+        );
+        if (!meta.isEmpty()) {
+            binding.tvWordMeta.setText(meta);
+            binding.tvWordMeta.setVisibility(View.VISIBLE);
+        } else {
+            binding.tvWordMeta.setVisibility(View.GONE);
+        }
+
+        binding.tvWordDefinition.setText(data.getDefinition());
+        if (!data.getExample().isEmpty()) {
+            binding.tvWordExample.setText("\"" + data.getExample() + "\"");
+            binding.tvWordExample.setVisibility(View.VISIBLE);
+        } else {
+            binding.tvWordExample.setVisibility(View.GONE);
+        }
+
+        if (data.isAcknowledged()) {
+            binding.btnAcknowledgeWord.setText(R.string.vocab_btn_learnt);
+            binding.btnAcknowledgeWord.setEnabled(false);
+        } else {
+            binding.btnAcknowledgeWord.setText(R.string.vocab_btn_mark_seen);
+            binding.btnAcknowledgeWord.setEnabled(!isAcknowledgingWord);
+        }
+
+        binding.btnViewLearntWords.setText(
+                WordOfFiveHoursFormatter.formatLearntButtonLabel(data.getLearntWordsCount())
+        );
+    }
+
+    private void showLearntWordsBottomSheet() {
+        BottomSheetDialog dialog = new BottomSheetDialog(this);
+        View sheetView = getLayoutInflater().inflate(R.layout.dialog_learnt_words, null);
+        dialog.setContentView(sheetView);
+
+        TextView tvCountBadge = sheetView.findViewById(R.id.tvLearntWordsCountBadge);
+        TextView tvEmpty = sheetView.findViewById(R.id.tvLearntWordsEmpty);
+        RecyclerView rvLearnt = sheetView.findViewById(R.id.rvLearntWords);
+
+        int count = currentWordData != null ? currentWordData.getLearntWordsCount() : 0;
+        tvCountBadge.setText(String.valueOf(count));
+
+        if (currentWordData == null || currentWordData.getLearntWords().isEmpty()) {
+            tvEmpty.setVisibility(View.VISIBLE);
+            rvLearnt.setVisibility(View.GONE);
+        } else {
+            tvEmpty.setVisibility(View.GONE);
+            rvLearnt.setVisibility(View.VISIBLE);
+            rvLearnt.setLayoutManager(new LinearLayoutManager(this));
+            LearntWordsAdapter adapter = new LearntWordsAdapter();
+            adapter.submitList(currentWordData.getLearntWords());
+            rvLearnt.setAdapter(adapter);
+        }
+        dialog.show();
     }
 }
